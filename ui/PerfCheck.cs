@@ -1,0 +1,75 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+class PerfCheck {
+    static void Check(bool v){if(!v)throw new Exception("F9 check failed");}
+    static void Render(PerfPanel p,string name){
+        var box=new Rect(0,0,p.Width,p.Height);
+        p.Measure(box.Size);p.Arrange(box);p.UpdateLayout();
+        var img=new RenderTargetBitmap((int)p.Width,(int)p.Height,96,96,PixelFormats.Pbgra32);
+        img.Render(p);
+        var pixel=new byte[4];img.CopyPixels(new Int32Rect(5,15,1,1),pixel,4,0);
+        if(name=="notice23")Check(pixel[3]>=204&&pixel[3]<=220);
+        else if(name=="notice23-bottom")Check(pixel[3]==0);
+        else Check(pixel[3]==158);
+        var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(img));
+        using(var f=File.Create("sample/"+name+".png"))enc.Save(f);
+    }
+    [STAThread] static void Main(){
+        var p=new PerfPanel();
+        string sample="\tfps=30\tfg=91\tms=33.0\tRender=2560x1440 > 2560x1440\t1% low=24 fps   41.7 ms";
+        Check(p.Receive("F9\t1\t100"+sample));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1019,2,522,26));
+        Render(p,"mini");
+        Check(p.Receive("F9\t2\t100"+sample));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1019,1412,522,26));
+        Check(p.Receive("F9\t3\t100"+sample+"\tlimit=gpu/97/res\tgraph=37384f4050604550654445f0404150606550444550504453616766605055545d524941434548403f5056484343393141393f54434565664144a355484740\t0.1% low=19 fps   52.6 ms\tlongest=16 fps   62.4 ms\tGPU=97%  41 MB/frame\tCPU=25%  PC 36%\tVRAM=used 12.8  target 13.4 GB\tDXGI budget=15.0 GB\tRAM=27.4 GB"));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(2190,12,358,574));
+        Check(p.Bounds(-1080,-417,1080,1920)==new Rect(-370,-405,358,574));
+        Render(p,"full");
+        Check(Advisor.Read("gpu/97/res",false).Title=="Видеокарта");
+        Check(Advisor.Read("cpu/68/1",true).Title=="CPU");
+        Check(Advisor.Read("measure",false).Title=="Идёт замер");
+        Check(Advisor.Read("vram/15.3/15.5/nr",false).Tip.Contains("DLSS 5"));
+        Check(Advisor.Read("shaders/28",false).Detail=="Осталось 28");
+        Check(Advisor.Read("cap/60",false).Detail=="60 FPS");
+        Check(p.Receive("F9\t0\t100\tnotice=vram/15.3/15.5/textures")&&p.Height==84&&p.Width==440);
+        Render(p,"notice23");
+        Check(p.Receive("F9\t1\t100"+sample+"\tnotice=bar:cap/60")&&p.Height==114);
+        Render(p,"notice23-top");
+        Check(p.Receive("F9\t2\t100"+sample+"\tbuild=40/88\tnotice=shaders/48")&&p.Height==155);
+        Render(p,"notice23-bottom");
+        Check(p.Receive("F9\t3\t100"+sample+"\tlimit=cpu/68/1\tnotice=bar:cap/60")&&p.Height==574);
+        Check(p.Receive("F9\t1\t100"+sample)&&p.Height==26);
+        Console.WriteLine("OK Limiter, F11 warning, compact, full, progress and fallback conditions");
+        Check(p.Receive("F9\t1\t125\tfps=132\tms=7.6\t1% low=103 fps 9.7 ms"));
+        Check(p.Bounds(0,0,640,360).Width<=616);
+        Render(p,"no-fg");
+        Check(p.Receive("F9\t3\t100\tfps=-"));
+        Render(p,"empty");
+        string progress="\tbuild=86364/117623";
+        string prefs=Path.Combine("sample","test-language.ini");
+        File.WriteAllText(prefs,"0,3,2,0,1,1,0");
+        p.Preferences=prefs;
+        Check(p.Receive("F9\t0\t100"+progress));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1076,12,408,37));Render(p,"building");
+        Check(p.Receive("F9\t1\t100"+sample+progress));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1019,2,522,67));Render(p,"building-top");
+        Check(p.Receive("F9\t2\t100"+sample+progress));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1019,1371,522,67));Render(p,"building-bottom");
+        Check(p.Receive("F9\t3\t100"+sample+progress));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(2190,12,358,617));Render(p,"building-full");
+        Check(p.Receive("F9\t3\t100"+sample+progress+"\tpressure=commit/2")&&p.Height==637);
+        Render(p,"building-warning");
+        Check(p.Receive("F9\t3\t100"+sample)&&p.Height==574);
+        Check(!p.Receive("F9\t0\t100\tbuild=2/1"));
+        File.WriteAllText(prefs,"0,3,2,0,1,1,1");
+        p=new PerfPanel{Preferences=prefs};
+        Check(p.Receive("F9\t0\t100\tbuild=117623/117623\tpressure=ram/3"));Render(p,"building-en");
+        Check(p.Receive("F9\t0\t100\tbuild=0/0"));Render(p,"building-zero");
+        Console.WriteLine("OK F9 metrics, progress in all modes, warnings, locale, zero and invalid totals");
+    }
+}

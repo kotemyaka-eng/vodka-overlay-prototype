@@ -1,0 +1,546 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Collections.Generic;
+
+class PanelCheck {
+    static void Require(bool expected,string name){if(!expected)throw new Exception(name);Console.WriteLine("OK "+name);}
+    static void Render(SettingsPanel p,string file){
+        p.Measure(new Size(1050,p.height));p.Arrange(new Rect(0,0,1050,p.height));p.UpdateLayout();
+        var image=new RenderTargetBitmap(1050,p.height,96,96,PixelFormats.Pbgra32);
+        image.Render(p);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
+        using(var fileStream=File.Create(file))encoder.Save(fileStream);
+    }
+    [STAThread] static void Main(){
+        Check24();
+        Check23();
+        Check22();
+        Check19();
+        Check18();
+        Check17();
+        Check16();
+        CheckRedraw();
+        Check15();
+        Check14();
+        var file=Path.GetFullPath("sample/test-ui-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(file);
+        var commands=new List<string>();p.Send=commands.Add;p.gpu="RTX 5070 Ti";
+        foreach(var line in File.ReadAllLines("sample/menu.tsv"))p.Receive(line);
+        for(int i=0;i<8;i++){
+            p.Go(i);Require(p.List.Count>0,p.Titles[i]+" "+p.List.Count);
+            Render(p,"sample/section"+i+".png");
+            if(i==6)Require(p.List.Any(r=>r.Title.Contains("Frame Warp")&&r.Kind=="fixed"),"original name retained");
+        }
+        p.Go(2);
+        p.Receive("PRESETS\tКрасиво\tКрасиво\tБольше FPS\tНочная поездка");
+        p.OpenPresets();Render(p,"sample/presets.png");
+        p.PresetClick(new Point(512,356),false);
+        Require(p.dialog==2 && commands.Last()=="NAMING 1","create by mouse");
+        p.Receive("TYPE\t49\t0");
+        Require(p.draft=="1","translate key");
+        p.draft="Вечер в городе";Render(p,"sample/draft.png");
+        p.ActionKey(16);Require(commands.Last()=="PRESET\tNEW\tВечер в городе","save as");
+        p.Receive("SAVED\tOK");
+        p.OpenPresets();p.BeginPreset(3);
+        Require(p.dialog==3,"overwrite confirmation");
+        p.ActionKey(32);Require(p.dialog==1,"cancel overwrite");
+        p.BeginPreset(3);p.ActionKey(16);
+        Require(commands.Last()=="PRESET\tSAVE\tКрасиво","confirmed overwrite");
+        p.Receive("SAVED\tOK");p.OpenPresets();p.BeginPreset(1);p.ActionKey(16);
+        Require(commands.Last()=="PRESET\tLOAD\tБольше FPS","load selected");
+        p.Receive("SAVED\tOK");p.Receive("PRESETS\t\t");p.OpenPresets();p.ActionKey(16);
+        p.ActionKey(32);p.ActionKey(32);
+        Require(p.dialog==0,"empty list and cancel");
+        Require(p.Current.Key=="frame_generation","highlighted generation");
+        p.ActionKey(8);Require(commands.Last().StartsWith("SET g9 3"),"2x to 3x");
+        p.ActionKey(4);Require(commands.Last()=="SET g9 2","3x to 2x");
+        p.ActionKey(128);Require(p.page==3,"category next");
+        p.Go(5);p.Wheel(-120);Require(p.Current.Key=="control1","scroll");
+        p.Go(7);p.SetIndex(40);Require(p.scale==115,"scale");
+        p.ActionKey(2);p.SetIndex(6);
+        p.ActionKey(2);p.SetIndex(9);p.ActionKey(2);p.SetIndex(2);
+        p.ActionKey(2);p.SetIndex(0);Require(!p.motion,"motion");
+        p.ActionKey(2);p.SetIndex(0);Require(p.height==652,"hide descriptions");
+        p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
+        var restored=new SettingsPanel(file);Require(restored.height==652&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check24(){
+        var file=Path.GetFullPath("sample/test24-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(file);
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        var rows=File.ReadAllLines("sample/menu23.tsv");
+        foreach(var row in rows)p.Receive(row);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");
+        p.Go(5);p.Wheel(-1800);
+        string previous=p.Current.Id;
+        var left=System.Windows.Input.MouseButton.Left;
+        p.PointerDown(new Point(712,40),0,left,true);
+        Require(sent.Last()=="NAMING 1"&&!p.moving,"search focus in header");
+        p.SetQuery("камера");Render(p,"sample/search24.png");
+        Require(p.List.Any(r=>r.Id=="c27")&&p.List.Any(r=>r.Id=="x4"),"camera search across pages");
+        p.Receive("SHOW");Require(p.query=="камера","query retained after reopen");
+        p.Receive("FIND");p.Receive("TYPE\t8\t0");
+        Require(p.page==5&&p.Current.Id==previous,"clear restores original selection");
+        p.SetQuery("шифт");Require(p.Current.Id=="c14","Shift alias");
+        p.PointerDown(new Point(970,186),0,left,true);
+        Require(sent.Last()=="SET c14 0","direct rebind");
+        foreach(var row in rows)p.Receive(row);
+        p.SetQuery("R");Require(p.List.Count==1&&p.Current.Id=="c18","literal key");
+        p.SetQuery("пробел");Require(p.List.Any(r=>r.Id=="c19")&&p.List.Any(r=>r.Id=="c33"),"multi-key Space");
+        p.SetQuery("инверсия");p.ActionKey(16);Require(sent.Last()=="SET c2 1","direct switch");
+        p.SetQuery("бег");Render(p,"sample/run24.png");
+        Require(p.List[1].Id=="c3","sprint mode follows exact title match");
+        p.PointerDown(new Point(997,258),0,left,true);
+        Require(sent.Last()=="SET c3 3","choice hit geometry in results");
+        p.SetQuery("размер шрифта");p.SetIndex(4);Require(p.Current.Value=="19 пкс","interface setting");
+        p.SetQuery("ФПС");Require(p.List.Any(r=>r.Key=="perf_alerts"),"FPS alias");
+        p.SetQuery("ничегонет123");Render(p,"sample/empty24.png");
+        Require(p.Current==null,"empty results");
+        p.ActionKey(32);Require(p.page==5&&p.Current.Id==previous,"escape restores page");
+        p.SetQuery("тени");p.Wheel(-960);var id=p.Current.Id;
+        foreach(var row in rows)p.Receive(row);
+        p.Receive("SHOW");Require(id==p.Current.Id&&p.query=="тени","snapshot keeps query and selection");
+        p.SetMenuLanguage(true);p.SetQuery("прыжок");Require(p.Current.Id=="c19","RU query in English");
+        p.SetQuery("DLSS");Render(p,"sample/search24-en.png");
+        p.PointerDown(new Point(850,40),0,left,true);
+        Require(p.page==5&&p.Current.Id==previous,"clear button");
+        p.SetQuery("vsh1");p.ActionKey(16);
+        Require(p.page==8&&p.scheduled==null,"maintenance opened without automatic cleanup");
+        p.Go(5);p.Receive("FIND");Render(p,"sample/idle24.png");
+        p.Receive("TYPE\t49\t0");Require(p.query=="1","TYPE input");
+        p.Receive("TYPE\t8\t0");Require(p.page==5&&p.query=="","backspace clears search");
+        p.Receive("FIND");p.SetQuery("Shift");p.OpenPresets();
+        Require(sent.Last()=="NAMING 0","preset owns text input");
+        File.Delete(file);
+    }
+    static void Check23(){
+        var p=new SettingsPanel(Path.GetFullPath("sample/test23-"+Guid.NewGuid().ToString("N")+".ini"));
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var row in File.ReadAllLines("sample/menu23.tsv"))p.Receive(row);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");
+        p.Go(0);
+        Require(p.List.Count==13&&p.List[6].Key=="perf_alerts"&&p.List[7].Key=="pc_memory","display options in Screen");
+        for(int i=0;i<6;i++)p.ActionKey(2);
+        p.SetIndex(1);Require(sent.Last()=="SET g40 2","always");
+        p.SetIndex(2);Require(sent.Last()=="SET g40 3","off");
+        p.SetIndex(0);Require(sent.Last()=="SET g40 1","auto");
+        p.Wheel(-600);p.ActionKey(2);
+        p.Receive("ADVISOR\t12.6/15.5\tgpu/97/res");
+        Require(p.List.Count(p.HdrLocked)==4,"HDR sliders dim while off");
+        int n=sent.Count;p.SetIndex(1);Require(n==sent.Count,"blocked HDR edit writes nothing");
+        Render(p,"sample/screen23-off.png");
+        for(int i=0;i<4;i++)p.ActionKey(1);
+        Require(p.Current.Key=="hdr","HDR switch");
+        p.ActionKey(16);Require(p.List.Count(p.HdrLocked)==0,"HDR controls enabled");
+        foreach(int choice in new[]{7,11,11,6}){
+            p.ActionKey(2);p.SetIndex(choice);
+            Require(sent.Last()=="SET "+p.Current.Id+" "+choice,"HDR choice "+p.Current.Key);
+        }
+        for(int i=0;i<6;i++)p.ActionKey(1);
+        Render(p,"sample/screen23.png");
+        var previous=FramePixels(p);
+        p.Receive("ADVISOR\t15.3/15.5\tvram/15.3/15.5/textures");
+        Require(!previous.SequenceEqual(FramePixels(p)),"live VRAM meter");
+        p.SetMenuLanguage(true);Render(p,"sample/screen23-en.png");
+    }
+    static void Check22(){
+        var p=new SettingsPanel(Path.GetFullPath("sample/test22-"+Guid.NewGuid().ToString("N")+".ini"));
+        var sent=new List<string>();p.Send=sent.Add;
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";p.modelPresent=true;
+        var lines=File.ReadAllLines("sample/menu23.tsv");
+        Action<int> refresh=extra=>{
+            foreach(var row in lines)if(row!="END")p.Receive(row);
+            p.Receive("COMPARE\tУльтра\t137");
+            if(extra>=0){
+                p.Receive("DIFF\tg13\tg13\tneural_rendering\t1\t2\toff\ton");
+                p.Receive("DIFF\tg12\tg12\tray_reconstruction\t1\t2\toff\ton");
+                p.Receive("DIFF\tg55\tg55\tasync_compute_enabled\t2\t0\ton\tdefault");
+            }
+            for(int i=0;i<extra;i++)p.Receive("DIFF\tk_key"+i+"\t\tKey"+i+"\t-1\t-1\tQ\tE");
+            p.Receive("END");p.Receive("PRESETS\tУльтра\tНатив\tУльтра");
+        };
+        refresh(0);p.OpenPresets();
+        Require(p.dialog==6,"modified preset opens comparison");
+        var pt=new Point(650,399);
+        p.PresetClick(pt,false);Require(sent.Count==0,"cannot submit empty selection");
+        p.PresetClick(new Point(310,193),false);Render(p,"sample/compare22.png");
+        p.PresetClick(pt,false);p.PresetClick(pt,false);
+        Require(sent.Single()=="PRESET\tPICK\tУльтра\t137\tg13","one selection only and busy guard");
+        p.Receive("SAVED\tOK");p.OpenPresets();
+        p.PresetClick(new Point(380,398),false);Require(p.dialog==0&&sent.Count==1,"keep current without writing");
+        p.OpenPresets();p.PresetClick(new Point(775,106),false);
+        Require(p.dialog==1,"my presets available");p.ActionKey(32);
+        p.OpenPresets();p.PresetClick(new Point(760,345),false);p.PresetClick(pt,false);
+        Require(sent.Last().EndsWith("\tg13,g12,g55"),"select all");
+        p.Receive("SAVED\tOK");refresh(13);p.OpenPresets();
+        p.Wheel(-1200);p.PresetClick(new Point(310,538),false);
+        p.SetMenuLanguage(true);Render(p,"sample/compare22-en.png");
+        p.PresetClick(new Point(650,650),false);
+        Require(sent.Last().EndsWith("\tk_key12"),"scroll and select last");
+        p.Receive("PRESET_ERROR\tНастройки изменились.");p.ActionKey(32);
+        refresh(0);p.OpenPresets();
+        p.ActionKey(2);p.ActionKey(16);p.ActionKey(1);p.ActionKey(1);p.ActionKey(16);
+        Require(sent.Last().EndsWith("\tg13"),"pad and keyboard checkbox and apply");
+        p.Receive("SAVED\tOK");refresh(-1);p.OpenPresets();
+        Require(p.dialog==1,"matching settings return to normal list");
+    }
+    static void Check18(){
+        var file=Path.GetFullPath("sample/test18-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(file);
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");
+        Require(p.Current.Key=="frame_generation","keep generation selected");
+        p.ActionKey(1);p.ActionKey(1);
+        Require(p.Current.Key=="neural_rendering"&&p.Current.At==0,"NR off by default");
+        p.modelPresent=false;p.ActionKey(16);
+        Require(sent.Count==0&&p.NeuralState()=="Нет модели","missing DLL");
+        foreach(var gpu in new[]{"GeForce RTX 2080","GeForce RTX 3070","GeForce RTX 4070 Ti","GeForce RTX 4070 Ti SUPER"}){
+            p.gpu=gpu;p.compatPresent=false;p.ActionKey(16);
+            Require(sent.Count==0&&p.NeuralState()=="Нет модели","missing openNR "+gpu);
+            if(gpu=="GeForce RTX 3070")Shot(p,"missing3070");
+            p.compatPresent=true;p.ActionKey(16);
+            Require(sent.Single()=="SET g13 2","compat enable "+gpu);
+            p.ActionKey(16);Require(sent.Last()=="SET g13 1","compat disable "+gpu);sent.Clear();
+        }
+        p.Receive("NR\tInvalid openNR DLL. Reinstall via Get Runtimes");
+        Require(p.NeuralState()=="Проверь DLL","bad compat model");
+        p.Receive("NR\t");p.gpu="GeForce RTX 5070 Ti";p.ActionKey(16);
+        Require(sent.Count==0,"compat alone cannot enable NGX");
+        p.modelPresent=true;p.compatPresent=false;
+        p.gpu="GeForce RTX 5070 Ti";p.Go(2);Shot(p,"dlss18");
+        p.ActionKey(16);Require(sent.Last()=="SET g13 2","NR native enable");
+        p.Receive("NR\tWaiting for depth and motion vectors from DLSS, FSR or XeSS.");
+        Require(p.NeuralState()=="Ожидание кадра","waiting is not active");
+        p.ActionKey(2);p.SetIndex(1);Require(sent.Last()=="SET g14 2","75% NR");
+        p.Receive("NR\tActive at 75% resolution.");Require(p.NeuralState()=="Активно · 75%","driver confirmed");
+        p.SetMenuLanguage(true);Shot(p,"dlss18en");
+        p.SetIndex(3);Require(sent.Last()=="SET g14 4","25% NR");p.SetIndex(2);Require(sent.Last()=="SET g14 3","50% NR");
+        p.SetIndex(0);Require(sent.Last()=="SET g14 1","100% NR");
+        p.Receive("NR\tUpdate the NVIDIA driver for Neural Rendering. Restart to retry.");
+        Require(p.NeuralState()=="Update driver","driver diagnostic");
+        p.SetMenuLanguage(false);p.Go(6);Shot(p,"launch18");
+        foreach(int i in new[]{14,15,8,9,10,11,12,13}){
+            Require(p.Current.Id=="x"+i&&p.Current.At==(i==14?1:0),"native launch default x"+i);
+            p.ActionKey(16);Require(sent.Last()=="SET x"+i+(i==14?" 0":" 1"),"launch setting "+i);
+            p.ActionKey(2);
+        }
+    }
+    static void Check19(){
+        string folder=Path.GetFullPath("sample/service-"+Guid.NewGuid().ToString("N"));
+        var dir=Directory.CreateDirectory(Path.Combine(folder,"shaders","aa"));
+        var menu=Path.Combine(folder,"ui.ini");
+        var p=new SettingsPanel(menu);
+        p.Send=s=>{throw new Exception("Unexpected game command "+s);};
+        p.cpu="Core Ultra 7 270K Plus";p.gpu="GeForce RTX 5070 Ti";p.ram="64";
+        foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
+        var left=System.Windows.Input.MouseButton.Left;
+        var orig=p.GameBounds(-1080,-417,2560,1440);
+        Require(p.CanMove(new Point(42,40))&&!p.CanMove(new Point(770,40))&&p.CanMove(new Point(608,40))&&!p.CanMove(new Point(260,40))
+            &&!p.CanMove(new Point(923,40))&&!p.CanMove(new Point(1014,40)),"button exclusions");
+        p.PointerDown(new Point(42,40),-1020,left,true,-358);
+        p.MoveTo(-720,-248);p.FinishDrag();
+        Rect moved=new SettingsPanel(menu).GameBounds(-1080,-417,2560,1440);
+        Require(moved.X==orig.X+300&&moved.Y==orig.Y+110,"drag offset persists on negative monitor");
+        Rect small=p.GameBounds(0,0,800,540);
+        Require(small.X>=12&&small.Y>=12&&small.Right<=788&&small.Bottom<=528,"saved position fits smaller output");
+        Require(p.GameBounds(-1080,-417,2560,1440)==moved,"restore position after resize");
+        Func<char,string> fname=c=>Path.Combine(dir.FullName,new string(c,62));
+        Action<char,string> seed=(c,id)=>File.WriteAllText(fname(c),id+"12345678DXBC");
+        seed('a',"VSH1");seed('b',"VSH2");seed('c',"VSH5");seed('d',"VSH6");seed('e',"VSH1");
+        seed('g',"VSH2");File.WriteAllText(fname('f'),"VSH2invalid-body");
+        Directory.CreateDirectory(Path.Combine(folder,"pipelines"));
+        var pipeline=Path.Combine(folder,"pipelines","keep");File.WriteAllText(pipeline,"VSH112345678DXBC");
+        p.report=ShaderScan.Inspect(folder);
+        Require(p.report.Count==3&&p.report.Bytes==48&&p.report.Pipelines==16,"filter by folder, hash, format and shader body");
+        p.Go(6);p.ActionKey(128);Require(p.page==8,"service follows experiments");
+        Render(p,"sample/maintenance.png");
+        p.PointerDown(new Point(541,496),540,left,true);
+        Require(p.serviceConfirm&&p.scheduled==null,"confirm before scheduling");
+        Render(p,"sample/maintenance-confirm.png");
+        p.ActionKey(16);Require(!p.serviceConfirm&&p.scheduled==null,"Enter defaults to cancel");
+        p.ActionKey(16);p.ActionKey(8);p.ActionKey(16);
+        Require(p.scheduled==p.report&&File.Exists(fname('a')),"schedule without deleting");
+        p.Receive("SHOW");p.ActionKey(16);
+        Require(p.scheduled==null,"cancel after reopening");
+        p.ActionKey(128);Require(p.page==7,"interface follows service");
+        p.ActionKey(64);p.SetMenuLanguage(true);Render(p,"sample/maintenance-en.png");
+        p.PointerDown(new Point(541,496),540,left,true);
+        p.PointerDown(new Point(641,p.height/2+68),641,left,true);
+        Require(p.scheduled==p.report&&!p.serviceConfirm,"mouse confirms only with explicit second click");
+        p.PointerDown(new Point(541,496),540,left,true);
+        Require(p.scheduled==null&&!p.serviceConfirm,"mouse cancels pending cleanup");
+        Require(p.report.RemoveApproved(()=>true)==0,"do not clean during play");
+        seed('e',"VSH5");seed('1',"VSH2");
+        Require(p.report.RemoveApproved(()=>false)==32&&!File.Exists(fname('a'))&&!File.Exists(fname('b'))
+            &&File.Exists(pipeline)&&"cdefg1".All(c=>File.Exists(fname(c))),"remove approved legacy entries only");
+    }
+    static void Check17(){
+        var file=Path.GetFullPath("sample/test17-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(file);
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");
+        p.Go(6);
+        Require(p.List.Count(r=>r.Key=="frame_warp")==1&&p.List.Count(r=>r.Id.StartsWith("x"))==16,"single Frame Warp and 16 startup settings");
+        p.ActionKey(2);p.ActionKey(2);
+        p.ActionKey(16);Require(sent.Last()=="SET x8 1","priority on");
+        p.ActionKey(16);Require(sent.Last()=="SET x8 0","priority off");
+        for(int i=0;i<9;i++)p.ActionKey(2);
+        Require(p.Current.Key=="frame_warp","Frame Warp row");
+        int n=sent.Count;
+        if(p.Current.Kind=="fixed"){p.ActionKey(16);Require(sent.Count==n,"missing DLL cannot be enabled");}
+        Shot(p,"experiments17");
+        p.ActionKey(2);Require(p.Current.Key=="frame_warp_reach"&&p.Current.Values.Length==6,"reach choices");
+        p.SetIndex(5);Require(sent.Last()=="SET g19 6","reach 4 deg");
+        p.SetIndex(2);Shot(p,"reach21");
+        while(p.Current.Key!="rain_fix"&&p.Current!=p.List.Last())p.ActionKey(2);
+        Require(p.Current.Key=="rain_fix"&&p.Current.Values.Length==3,"rain three states");
+        p.SetIndex(2);Require(sent.Last()=="SET g38 2","rain enable");
+        p.SetIndex(0);Require(sent.Last()=="SET g38 0","rain follows launcher");Shot(p,"rain21");
+        for(int i=0;i<5;i++)p.ActionKey(2);
+        p.SetMenuLanguage(true);Shot(p,"warp17en");p.SetMenuLanguage(false);
+        p.Go(5);for(int i=0;i<8;i++)p.ActionKey(2);
+        p.Wheel(-120);p.ActionKey(1);
+        Require(p.Current.Id=="c8"&&p.Current.Kind=="switch"&&p.Current.Title.Contains("Автоадаптация"),"AutoPadLayout");
+        Shot(p,"controls17");
+        int initial=p.Current.At;
+        p.ActionKey(16);Require(sent.Last()=="SET c8 "+(1-initial),"automatic layout uses native control");
+        p.ActionKey(16);Require(sent.Last()=="SET c8 "+initial,"restore original automatic layout");
+        p.ActionKey(2);Require(p.Current.Id=="c9"&&p.Current.Kind=="choice","last-device prompts stay independent");
+        p.ActionKey(8);Require(sent.Last()=="SET c9 1","independent prompt selection");
+    }
+    static void Check16(){
+        foreach(bool en in new[]{false,true}){
+            var file=Path.GetFullPath("sample/test16-"+Guid.NewGuid().ToString("N")+".ini");
+            var p=new SettingsPanel(file);
+            p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+            var sent=new List<string>();p.Send=sent.Add;
+            foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
+            p.Receive("PRESETS\tНатив\tНатив\tУльтра");
+            p.SetMenuLanguage(en);
+            int rows=0,picks=0;
+            for(int page=0;page<=6;page++){
+                p.Go(page);
+                while(p.Current!=p.List[0])p.ActionKey(1);
+                for(int i=0;i<p.List.Count;i++){
+                    if(i!=0)p.ActionKey(2);
+                    var r=p.List[i];
+                    if(p.Current!=r)throw new Exception("selection "+r.Key);
+                    if(r.Kind!="choice")continue;
+                    int old=r.At;rows++;
+                    var bar=SettingsPanel.Options(r);
+                    if(bar.labels.Distinct().Count()!=r.Values.Length)throw new Exception("ambiguous "+r.Key);
+                    double y=157+Math.Min(i,7)*51+25;
+                    for(int k=0;k<bar.labels.Length;k++){
+                        if(SettingsPanel.ChoiceBar.Measure(bar.labels[k],bar.font)>bar.edges[k+1]-bar.edges[k]-3)
+                            throw new Exception("clipped "+r.Key+" "+bar.labels[k]);
+                        double x=(bar.edges[k]+bar.edges[k+1])/2.0;
+                        var pt=new Point(x,y);sent.Clear();r.At=(k+1)%bar.labels.Length;
+                        p.PointerMove(pt,x);
+                        p.PointerDown(pt,x,System.Windows.Input.MouseButton.Left,true);
+                        if(sent.Single()!="SET "+r.Id+" "+r.Codes[k]||r.At!=k)
+                            throw new Exception("wrong code "+r.Key+" "+k);
+                        picks++;
+                    }
+                    sent.Clear();
+                    p.PointerDown(new Point(301,y),301,System.Windows.Input.MouseButton.Left,true);
+                    if(sent.Count!=0)throw new Exception("label changed "+r.Key);
+                    r.At=old;
+                    p.ActionKey(8);p.ActionKey(4);
+                    if(r.At!=old)throw new Exception("arrow mismatch "+r.Key);
+                }
+            }
+            Require(rows==88&&picks==495,(en?"EN":"RU")+" 88 groups, 495 pointer targets, codes, labels and arrows");
+            p.Go(3);
+            while(p.Current!=p.List[0])p.ActionKey(1);
+            int[] demo={3,4,3,2,1,3,0,2};
+            for(int i=0;i<demo.Length;i++)p.List[i].At=demo[i];
+            p.ActionKey(2);Shot(p,en?"choices16en":"choices16");
+            if(!en){
+                p.Go(2);while(p.Current!=p.List[0])p.ActionKey(1);
+                p.ActionKey(2);Shot(p,"dlss16");
+                p.Go(1);while(p.Current!=p.List[0])p.ActionKey(1);
+                for(int k=0;k<7;k++)p.ActionKey(2);Shot(p,"render16");
+            }
+        }
+    }
+    static byte[] FramePixels(FrameworkElement element){
+        var image=PanelWindow.Raster(element);
+        var bytes=new byte[image.PixelWidth*image.PixelHeight*4];
+        image.CopyPixels(bytes,image.PixelWidth*4,0);
+        return bytes;
+    }
+    static void CheckRedraw(){
+        var sent=new List<string>();
+        var p=new SettingsPanel(Path.GetFullPath("sample/test-redraw-"+Guid.NewGuid().ToString("N")+".ini"));
+        p.Send=sent.Add;
+        foreach(var row in File.ReadAllLines("sample/menu23.tsv"))p.Receive(row);
+        p.Receive("SHOW");
+        var frame=FramePixels(p);
+        p.Receive("INPUT\t2\t0");
+        var down=FramePixels(p);
+        Require(!down.SequenceEqual(frame),"F10 Down redraws selection");
+        p.Receive("INPUT\t16\t0");
+        var entered=FramePixels(p);
+        Require(sent.Single().StartsWith("SET ")&&!entered.SequenceEqual(down),"F10 Enter redraws value");
+        p.Receive("INPUT\t128\t0");
+        var tab=FramePixels(p);
+        Require(!tab.SequenceEqual(entered),"F10 Tab redraws section");
+        p.PointerDown(new Point(120,130),120,System.Windows.Input.MouseButton.Left,true);
+        var click=FramePixels(p);
+        Require(p.page==0&&!click.SequenceEqual(tab),"F10 mouse click redraws page");
+        p.PointerMove(new Point(480,240),480);
+        var hover=FramePixels(p);
+        Require(!click.SequenceEqual(hover),"F10 pointer redraws highlight");
+        p.Receive("WHEEL\t-120");
+        Require(!FramePixels(p).SequenceEqual(hover),"F10 wheel redraws highlight");
+        var perf=new PerfPanel();
+        perf.Receive("F9\t1\t100\tfps=31\tfg=93\tms=32.2");
+        var low=FramePixels(perf);
+        perf.Receive("F9\t1\t100\tfps=58\tfg=174\tms=17.2");
+        Require(!low.SequenceEqual(FramePixels(perf)),"F9 values redraw without a size change");
+        var card=new TrialCard();
+        card.Update(15,false);
+        var fifteen=FramePixels(card);card.Update(14,false);
+        Require(!fifteen.SequenceEqual(FramePixels(card)),"fullscreen countdown redraws");
+    }
+    static void Check14(){
+        var path=Path.GetFullPath("sample/ui14-"+Guid.NewGuid().ToString("N")+".ini");
+        File.WriteAllText(path,"8,3,2,0,1,1");
+        Require(new SettingsPanel(path).scale==115,"legacy 115%");
+        File.WriteAllText(path,"0,3,2,0,1,1");
+        var panel=new SettingsPanel(path);
+        var sent=new List<string>();panel.Send=sent.Add;
+        panel.gpu="GeForce RTX 5070 Ti";panel.cpu="Core Ultra 7 270K Plus";panel.ram="64";
+        foreach(var row in File.ReadAllLines("sample/menu14.tsv"))panel.Receive(row);
+        panel.Receive("PRESETS\tмой1\tмой1\tмой 2");
+        panel.Go(7);Require(panel.scale==75,"legacy 75%");
+        Render(panel,"sample/ru14.png");
+        var start=panel.GameBounds(-1080,-417,2560,1440);
+        Require(start.X==-1068&&start.Y==-405,"12px fixed origin");
+        panel.ScaleStart(710,SettingsPanel.TrackLeft);
+        var rect=start;
+        for(int i=1;i<=360;i++){
+            panel.ScaleMove(710+i);
+            var next=panel.GameBounds(-1080,-417,2560,1440);
+            RequireStep(next.X==start.X&&next.Y==start.Y&&next.Width>=rect.Width&&next.Width<=rect.Width+2);
+            rect=next;
+        }
+        for(int i=0;i<60;i++)panel.ScaleMove(1070);
+        Require(panel.GameBounds(-1080,-417,2560,1440)==rect&&File.ReadAllText(path)=="0,3,2,0,1,1","steady while held, no writes");
+        for(int i=359;i>=0;i--){
+            panel.ScaleMove(710+i);
+            var next=panel.GameBounds(-1080,-417,2560,1440);
+            RequireStep(next.Width<=rect.Width&&next.Width>=rect.Width-2);
+            rect=next;
+        }
+        panel.FinishDrag();Require(panel.scale==75,"smooth return");
+        panel.ActionKey(8);Require(panel.scale==76,"1% keyboard step");panel.ActionKey(4);
+        Require(!SettingsPanel.InHeader(new Point(242,42))&&SettingsPanel.InHeader(new Point(254,42))&&!SettingsPanel.InHeader(new Point(475,42)),"preset header hit area");
+        panel.OpenPresets();Render(panel,"sample/list14.png");
+        panel.PresetClick(new Point(597,151),false);
+        Require(panel.dialog==5&&panel.target=="мой1","trash opens confirmation");
+        Render(panel,"sample/delete14.png");
+        panel.ActionKey(16);Require(panel.dialog==1&&sent.Count==0,"default Enter cancels delete");
+        panel.PresetClick(new Point(597,193),false);
+        panel.PresetClick(new Point(490,256),false);
+        Require(sent.Single()=="PRESET\tDELETE\tмой 2","delete selected name only");
+        panel.Receive("PRESETS\tмой1\tмой1");panel.Receive("SAVED\tOK");
+        panel.SetMenuLanguage(true);Render(panel,"sample/en14.png");
+        int rows=0;
+        for(int i=0;i<8;i++){
+            panel.Go(i);
+            foreach(var r in panel.List){
+                if(System.Text.RegularExpressions.Regex.IsMatch(r.Title+r.Help+String.Join("",r.Values),"[А-Яа-яЁё]"))throw new Exception("RU remains "+r.Key);
+                rows++;
+            }
+        }
+        Require(rows>140&&new SettingsPanel(path).english,"English saved, rows "+rows);
+        panel.Go(2);Render(panel,"sample/dlss14.png");
+        panel.SetMenuLanguage(false);Require(panel.List.Any(r=>r.Title=="Генерация кадров"),"RU restored");
+    }
+    static void RequireStep(bool ok){if(!ok)throw new Exception("scale oscillation");}
+    static void Check15(){
+        PanelWindow.CheckTransfer();
+        var file=Path.GetFullPath("sample/test15-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(file);
+        var sent=new List<string>();p.Send=sent.Add;
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
+        p.Go(0);p.ActionKey(2);
+        Require(p.Current.Kind=="display"&&p.Current.Values.Length==4,"fullscreen choice");
+        Shot(p,"display15");
+        p.PointerDown(new Point(930,230),750,System.Windows.Input.MouseButton.Left,true);
+        Require(sent.Last()=="SET g1 3","trial requested with embedded pointer");
+        p.PointerDown(new Point(840,230),660,System.Windows.Input.MouseButton.Left,true);
+        Require(sent.Last()=="SET g1 2","windowed pointer");
+        p.ActionKey(4);Require(sent.Last()=="SET g1 1","borderless keyboard");
+        p.SetMenuLanguage(true);Shot(p,"display15en");
+        var card=new TrialCard();
+        card.Update(15,false);Shot(card,"trial15");
+        card.Update(3,true);Shot(card,"trial15en");
+        var f=new PerfPanel();
+        foreach(int mode in new[]{1,2,3}){
+            Require(f.Receive("F9\t"+mode+"\t100\tfps=32\tfg=96\tms=31.2\tRender=2560x1440 > 2560x1440\t1% low=28 fps 35.7 ms"),"embedded F9 "+mode);
+            Shot(f,"perf15-"+mode);
+        }
+    }
+    static void Shot(FrameworkElement el,string name){
+        var image=PanelWindow.Raster(el);
+        var bytes=new byte[image.PixelWidth*image.PixelHeight*4];image.CopyPixels(bytes,image.PixelWidth*4,0);
+        Require(bytes[3]<100&&bytes[4*(image.PixelWidth*10+12)+3]>100,"alpha "+name);
+        var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(image));
+        using(var stream=File.Create("sample/"+name+".png"))enc.Save(stream);
+    }
+}
+internal sealed partial class PanelWindow {
+    internal static void CheckTransfer(){
+        foreach(bool hud in new[]{true,false}){
+            var w=new PanelWindow(-1,hud);
+            w.Dispatch("INFRAME 1");
+            if(hud)w.Dispatch("F9\t1\t100\tfps=31\tfg=94\tms=32.2");
+            else{
+                foreach(string row in File.ReadAllLines("sample/menu23.tsv"))w.Dispatch(row);
+                w.Dispatch("SHOW");
+                w.Dispatch("TRIAL 15");
+            }
+            if(w.IsVisible)throw new Exception("unexpected window");
+            var box=new Bounds{Right=2560,Bottom=1440};
+            var measure=Console.Out;
+            using(var output=new StringWriter()){
+                Console.SetOut(output);
+                try{
+                    using(var capture=new MemoryStream()){
+                        w.PaintFrame(new Position(),box,capture);
+                        if(!hud){w.Dispatch("TRIAL 0");w.PaintFrame(new Position(),box,capture);}
+                        if(capture.Length!=4*(hud?522*26:456*204+1050*758))throw new Exception("incomplete frame");
+                        if(hud){
+                            foreach(int mode in new[]{0,1,2,3}){
+                                w.Dispatch("F9\t"+mode+"\t100\tfps=31\tbuild=86364/117623");
+                                w.PaintFrame(new Position(),box,capture);
+                            }
+                        }
+                    }
+                    w.Dispatch("HIDE");w.Dispatch("INFRAME 0");
+                }finally{Console.SetOut(measure);}
+                string text=output.ToString();
+                if(hud)foreach(string marker in new[]{"408 37 1076 12","522 67 1019 2","522 67 1019 1371","358 617 2190 12"}){
+                    if(!text.Contains("PIXELS "+marker))throw new Exception("Bad embedded progress placement "+text);
+                }
+                if(!text.Contains("CLEAR")||!text.Contains(hud?"PIXELS 522 26 1019 2":"PIXELS 456 204 1052 618")||
+                    (!hud&&!text.Contains("PIXELS 1050 758 12 12")))throw new Exception(text);
+                Console.WriteLine("OK embedded header, dimensions and clear "+(hud?"F9":"F10"));
+            }
+        }
+    }
+}
+
