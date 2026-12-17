@@ -66,10 +66,37 @@ class PerfCheck {
         Render(p,"building-warning");
         Check(p.Receive("F9\t3\t100"+sample)&&p.Height==574);
         Check(!p.Receive("F9\t0\t100\tbuild=2/1"));
+        string checking="\tbuild=3/7\tphase=Checking shader cache...\tmeter=0";
+        string loading="\tbuild=87041/117623\tphase=Loading shaders from cache...\tmeter=1";
+        string detail="\tdetail=Compiling missing shaders...";
+        p=new PerfPanel{Preferences=prefs};
+        Check(p.Receive("F9\t0\t100"+checking)&&!p.ShowMeter&&p.Height==32&&p.Phase=="Проверка кэша шейдеров…");
+        Render(p,"cache25");
+        for(int mode=0;mode<=3;mode++){
+            string start="F9\t"+mode+"\t100"+(mode==0?"":sample);
+            int baseHeight=mode==0?0:mode==3?580:30;
+            Check(p.Receive(start+loading+detail)&&p.ShowMeter&&p.Height==baseHeight+57);
+            Check(p.Phase=="Загрузка из кэша"&&p.PhaseDetail=="Компиляция недостающих шейдеров");
+            Render(p,"phase25-"+mode);
+            Check(p.Receive(start+loading+"\tdetail=Building pipelines...\tpressure=commit/2"));
+            Check(p.Height==baseHeight+77&&p.PhaseDetail=="Сборка конвейеров");
+            if(mode==3)Render(p,"pressure25");
+            Check(p.Receive(start+checking)&&!p.ShowMeter&&p.PhaseDetail==null&&p.Height==baseHeight+32);
+        }
+        Check(p.Receive("F9\t2\t100"+sample+loading+detail+"\tpressure=ram/2\tnotice=shaders/48"));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(1019,1243,522,195));
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Compiling shaders...\tmeter=1")&&p.Phase=="Компиляция шейдеров");
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Preparing pipelines...\tmeter=1")&&p.Phase=="Подготовка конвейеров");
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Finishing startup...\tmeter=1")&&p.Phase=="Завершение запуска");
         File.WriteAllText(prefs,"0,3,2,0,1,1,1");
         p=new PerfPanel{Preferences=prefs};
         Check(p.Receive("F9\t0\t100\tbuild=117623/117623\tpressure=ram/3"));Render(p,"building-en");
-        Check(p.Receive("F9\t0\t100\tbuild=0/0"));Render(p,"building-zero");
+        Check(p.Receive("F9\t0\t100\tbuild=0/0")&&!p.ShowMeter);Render(p,"building-zero");
+        Check(p.Receive("F9\t0\t100"+loading+detail)&&p.Phase=="Loading shaders from cache"&&p.PhaseDetail=="Compiling missing shaders");
+        Render(p,"phase25-en");
+        Check(p.Receive("F9\t0\t100"+checking)&&!p.ShowMeter&&p.Phase=="Checking shader cache…");
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Building pipelines...\tmeter=1")&&p.Phase=="Building pipelines");
+        Console.WriteLine("OK F9 startup phases, meter visibility, secondary task, pressure and alerts in all layouts");
         Console.WriteLine("OK F9 metrics, progress in all modes, warnings, locale, zero and invalid totals");
     }
 }

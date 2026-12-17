@@ -68,6 +68,9 @@ internal sealed partial class SettingsPanel {
             case "panel_scale":return "размер панели f9 счетчик fps фпс";
             case "reflex":return "задержка latency рефлекс";
             case "display_mode":return "режим экрана fullscreen";
+            case "left_stick_curve": case "right_stick_curve":return "геймпад контроллер кривая стика геймпад xbox playstation gamepad response";
+            case "left_stick_sensitivity": case "right_stick_sensitivity":return "геймпад контроллер чувствительность стика xbox playstation gamepad";
+            case "control1":return "скорость мышь правого стика mouse";
             case "control0":return "мышь сенса sensitivity";
             case "control3":case "control14":return "бегать спринт sprint";
             case "control5":case "control27":return "камера";

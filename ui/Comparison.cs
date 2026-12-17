@@ -14,7 +14,7 @@ internal sealed partial class SettingsPanel {
     readonly List<Difference> changes=new List<Difference>();
     string stamp="",compared="";
     int focusDiff=-1,offsetDiff;
-    bool Modified {get{return changes.Count>0 && selected!="" && selected==compared;}}
+    bool Modified {get{return !sharedProfiles&&changes.Count>0 && selected!="" && selected==compared;}}
     int VisibleDiff {get{return Math.Min(height<700?6:8,changes.Count);}}
     int DiffBottom {get{return 170+VisibleDiff*50;}}
     bool Marked(Setting item){

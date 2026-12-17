@@ -10,7 +10,7 @@ internal sealed partial class SettingsPanel {
     internal int dialog;
     internal string[] names=new string[0];
     internal string selected="",draft="",target="",error="";
-    internal bool busy;
+    internal bool busy,sharedProfiles;
     int pos,first;
     int count {get{return Math.Max(1,Math.Min(5,names.Length));}}
     int buttonsY {get{return dialog==1?215+count*42:229;}}
@@ -31,7 +31,7 @@ internal sealed partial class SettingsPanel {
     void MovePreset(int step,int length){
         if(busy||length==0)return;
         pos=(Math.Min(pos,length-1)+step+length)%length;
-        if(pos==names.Length && selected=="")pos=step<0?length-3:length-1;
+        if(pos==names.Length && (sharedProfiles||selected==""))pos=step<0?length-3:length-1;
         if(pos<0)pos=length-1;
         if(pos<names.Length)first=Math.Max(pos-count+1,Math.Min(pos,first));
         InvalidateVisual();
@@ -39,7 +39,7 @@ internal sealed partial class SettingsPanel {
     internal void BeginPreset(int index){
         if(busy)return;
         if(index<names.Length){dialog=4;target=names[index];}
-        else if(index==names.Length&&selected!="") {dialog=3;target=selected;}
+        else if(!sharedProfiles&&index==names.Length&&selected!="") {dialog=3;target=selected;}
         else {dialog=2;draft="";Send("NAMING 1");}
         pos=1;error="";InvalidateVisual();
     }
@@ -74,12 +74,14 @@ internal sealed partial class SettingsPanel {
         if(p.Y>=buttonsY&&p.Y<=buttonsY+42&&p.X>=262&&p.X<=610){
             bool left=p.X<436;
             if(dialog==1){
-                if(!left||selected!="")BeginPreset(names.Length+(left?0:1));
+                if(sharedProfiles)BeginPreset(names.Length+1);
+                else if(!left||selected!="")BeginPreset(names.Length+(left?0:1));
             }else if(left)BackPreset();else AcceptPreset();
         }else if(dialog==1&&p.Y>=124&&p.Y<124+count*42){
             int index=first+(int)((p.Y-124)/42);
             if(index<names.Length){
                 if(p.X>=570&&p.X<=610){
+                    if(sharedProfiles&&names[index]==selected)return;
                     dialog=5;target=names[index];pos=0;error="";InvalidateVisual();
                 }else BeginPreset(index);
             }
@@ -96,7 +98,7 @@ internal sealed partial class SettingsPanel {
     void TypeName(int vk,bool shift){
         error="";pos=1;
         if(vk==8){if(draft.Length>0)draft=draft.Substring(0,draft.Length-1);return;}
-        foreach(char c in TranslateKey(vk,shift))if(draft.Length<24&&(char.IsLetterOrDigit(c)||" _-().+".Contains(c)))draft+=c;
+        foreach(char c in TranslateKey(vk,shift))if(draft.Length<(sharedProfiles?40:24)&&(char.IsLetterOrDigit(c)||" _-().+".Contains(c)))draft+=c;
     }
     static string TranslateKey(int vk,bool shift){
         uint pid;
@@ -111,7 +113,7 @@ internal sealed partial class SettingsPanel {
         if(dialog==6){DrawComparison(dc);return;}
         dc.PushTransform(new TranslateTransform(PresetLeft-246,7));
         Box(dc,246,73,380,buttonsY+58-73,ink,12,line);
-        string title=dialog==1?L("Мои пресеты","My presets"):dialog==2?L("Новый пресет","New preset"):
+        string title=dialog==1?(sharedProfiles?L("Общие профили","Shared profiles"):L("Мои пресеты","My presets")):dialog==2?L("Новый пресет","New preset"):
             (dialog==3?L("Обновить «","Update “"):dialog==5?L("Удалить пресет «","Delete preset “"):L("Применить «","Apply “"))+target+L("»?","”?");
         Text(dc,title,262,79,348,dialog==5?62:42,18,white,true,TextAlignment.Left,true);
         if(dialog==1){
@@ -122,16 +124,16 @@ internal sealed partial class SettingsPanel {
                 if(active||pos==i)Box(dc,262,y,348,42,active?tint:Paint("#FFFFFF",.06),6,pos==i&& !active?edge:null);
                 Text(dc,names[i],274,y,261,42,16,active?accent:white,active);
                 if(active)Symbol(dc,14,541,y+12,18,accent);
-                Symbol(dc,18,581,y+12,17,dim);
+                if(!sharedProfiles||!active)Symbol(dc,18,581,y+12,17,dim);
             }
             if(names.Length>count)Box(dc,614,124+first*42.0*count/names.Length,3,42.0*count*count/names.Length,accent,2);
-            Text(dc,L("Сохраняются настройки игры и управления. Оформление меню остаётся общим.","Presets save game settings and controls. Menu appearance stays the same."),262,buttonsY-78,345,59,14,dim,false,TextAlignment.Left,true);
+            Text(dc,sharedProfiles?L("Изменения сохраняются автоматически в F10 и лаунчере VODKA.","Changes are saved automatically in F10 and the VODKA launcher."):L("Сохраняются настройки игры и управления. Оформление меню остаётся общим.","Presets save game settings and controls. Menu appearance stays the same."),262,buttonsY-78,345,59,14,dim,false,TextAlignment.Left,true);
         }else{
             if(dialog==2){
                 Box(dc,262,123,348,44,Paint("#FFFFFF",.07),6,accent);
                 Text(dc,draft==""?L("Название пресета","Preset name"):draft+"│",274,123,323,44,16,draft==""?dim:white,true);
             }
-            string hint=dialog==2?L("Введи название до 24 символов.","Enter a name of up to 24 characters."):
+            string hint=dialog==2?(sharedProfiles?L("Название общего профиля до 40 символов.","Shared profile name, up to 40 characters."):L("Введи название до 24 символов.","Enter a name of up to 24 characters.")):
                 dialog==3?L("Текущие настройки заменят сохранённые в этом пресете.","Your current settings will replace those stored in this preset."):
                 dialog==5?L("Настройки в игре останутся прежними. Восстановить пресет после удаления нельзя.","Your current settings will stay the same. You can’t undo this deletion."):
                 L("Текущие настройки игры и управления будут заменены. Некоторые изменения требуют перезапуска.","This will replace your game settings and controls. Some changes require a restart.");
@@ -140,6 +142,11 @@ internal sealed partial class SettingsPanel {
         int yb=buttonsY;
         bool left=pos==(dialog==1?names.Length:0);
         Box(dc,262,yb-12,348,1,line);
+        if(sharedProfiles&&dialog==1){
+            Box(dc,262,yb,348,42,accent,6);
+            Text(dc,L("Сохранить как…","Save as…"),262,yb,348,42,15,ink,true,TextAlignment.Center);
+            dc.Pop();return;
+        }
         Box(dc,262,yb,170,42,left?tint:null,6,left?accent:line);
         Box(dc,440,yb,170,42,dialog==5?Paint("#FF9075"):accent,6);
         Text(dc,dialog==1?L("Сохранить","Save"):L("Отмена","Cancel"),262,yb,170,42,15,dialog==1&&selected==""?dim:white,true,TextAlignment.Center);

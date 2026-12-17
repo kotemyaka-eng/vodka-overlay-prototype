@@ -25,7 +25,22 @@ internal sealed partial class PerfPanel:FrameworkElement {
     string warning;
     DateTime languageRead;
     internal string Preferences=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VodkaPC","ui.ini");
-    int BannerHeight {get{return warning==null?37:57;}}
+    internal string Phase {get;private set;}
+    internal string PhaseDetail {get;private set;}
+    internal bool ShowMeter {get;private set;}
+    int BannerHeight {get{return (ShowMeter?37:32)+(PhaseDetail==null?0:20)+(warning==null?0:20);}}
+    string ProgressLabel(string text){
+        switch(text){
+            case "Checking shader cache...":return english?"Checking shader cache…":"Проверка кэша шейдеров…";
+            case "Loading shaders from cache...":return english?"Loading shaders from cache":"Загрузка из кэша";
+            case "Compiling missing shaders...":return english?"Compiling missing shaders":"Компиляция недостающих шейдеров";
+            case "Compiling shaders...":return english?"Compiling shaders":"Компиляция шейдеров";
+            case "Building pipelines...":return english?"Building pipelines":"Сборка конвейеров";
+            case "Preparing pipelines...":return english?"Preparing pipelines":"Подготовка конвейеров";
+            case "Finishing startup...":return english?"Finishing startup":"Завершение запуска";
+            default:return text;
+        }
+    }
     void ReadLanguage(){
         if(DateTime.UtcNow<languageRead)return;
         languageRead=DateTime.UtcNow.AddSeconds(1);
@@ -62,9 +77,16 @@ internal sealed partial class PerfPanel:FrameworkElement {
             alert=Advisor.Read(persistent?info.Substring(4):info,english);
         }
         if(solo&&!building&&alert==null)return false;
-        warning=null;
+        warning=Phase=PhaseDetail=null;
+        ShowMeter=false;
         if(building){
             ReadLanguage();
+            string stage;
+            Phase=data.TryGetValue("phase",out stage)&&stage.Length>0?ProgressLabel(stage)
+                :(english?"Preparing shaders":"Подготовка шейдеров");
+            if(data.TryGetValue("detail",out stage)&&stage.Length>0)PhaseDetail=ProgressLabel(stage);
+            // Enumeration can already report counts while the manifest is incomplete.
+            ShowMeter=totalSteps>0&&Get("meter")!="0";
             var p=Get("pressure").Split('/');
             ulong workers;
             if(p.Length==2&&(p[0]=="ram"||p[0]=="commit")&&ulong.TryParse(p[1],out workers)){
@@ -144,16 +166,18 @@ internal sealed partial class PerfPanel:FrameworkElement {
         d.DrawRoundedRectangle(glass,rule,new Rect(.5,.5,Width-1,BannerHeight-1),8,8);
         if(solo)Mark(d,16,15);
         double x=solo?40:14;
+        Label(d,Phase,x,15,14,bold,white,Width-x-(ShowMeter?181:14));
+        if(PhaseDetail!=null)Label(d,PhaseDetail,x,34,13,ui,light,Width-x-14);
+        if(warning!=null)Label(d,warning,x,PhaseDetail==null?34:54,13,bold,orange,Width-x-14);
+        if(!ShowMeter)return;
         var fmt=(NumberFormatInfo)ci.NumberFormat.Clone();
         fmt.NumberGroupSeparator=english?",":"\u00a0";
         string count=done.ToString("N0",fmt)+" / "+totalSteps.ToString("N0",fmt);
-        double ratio=totalSteps==0?0:(double)done/totalSteps;
-        string pct=totalSteps==0?"—":Math.Floor(ratio*100).ToString(ci)+"%";
-        Label(d,english?"Preparing shaders":"Подготовка шейдеров",x,15,14,bold,white,Width-x-181);
+        double ratio=(double)done/totalSteps;
+        string pct=Math.Floor(ratio*100).ToString(ci)+"%";
         Label(d,count,Width-72,15,14,num,light,106,true);
         Split(d,(int)Width-61,7,23);
         Label(d,pct,Width-14,15,16,num,orange,42,true);
-        if(warning!=null)Label(d,warning,14,34,13,bold,orange,Width-28);
         d.DrawRoundedRectangle(edge,null,new Rect(14,BannerHeight-8,Width-28,3),2,2);
         if(ratio>0)d.DrawRoundedRectangle(orange,null,new Rect(14,BannerHeight-8,(Width-28)*ratio,3),2,2);
     }

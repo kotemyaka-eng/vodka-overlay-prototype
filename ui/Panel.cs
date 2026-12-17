@@ -16,7 +16,7 @@ using System.Globalization;
 using System.Threading;
 using System.Management;
 
-[assembly:System.Reflection.AssemblyVersion("2.4.0.0")]
+[assembly:System.Reflection.AssemblyVersion(PatchVersion.File)]
 [assembly:System.Reflection.AssemblyTitle("Vodka · Настройки")]
 
 internal class Setting {
@@ -150,6 +150,8 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             case "BEGIN":HoverChoice(null,-1);incoming.Clear();ResetComparison();hotKey=int.Parse(f[1]);break;
             case "COMPARE":if(f.Length==3){compared=f[1];stamp=f[2];}break;
             case "DIFF":AppendDifference(f);break;
+            case "SYNC":sharedProfiles=f.Length>1&&f[1]=="1";break;
+            case "SYNC_ERROR":notice=L("Профиль не синхронизирован. Проверь доступ к папке профилей.","Could not sync profile. Check folder access.");break;
             case "FIND":FocusSearch(true);break;
             case "SHOW":searchFocus=false;selectQuery=false;waiting="";confirm=false;serviceConfirm=false;notice="";dialog=0;busy=false;break;
             case "PRESETS":selected=f[1];names=f.Skip(2).Where(n=>n.Length>0).ToArray();break;

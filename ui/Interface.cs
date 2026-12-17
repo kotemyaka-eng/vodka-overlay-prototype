@@ -127,8 +127,8 @@ internal sealed partial class SettingsPanel {
         if(Modified){
             dc.DrawEllipse(accent,null,new Point(PresetLeft+17,30),3,3);
             Text(dc,L("Изменён · ","Modified · ")+changes.Count,PresetLeft+27,20,PresetWidth-66,20,13,accent,true);
-        }else Text(dc,L("Пресеты","Presets"),PresetLeft+14,20,PresetWidth-54,20,12,dim);
-        Text(dc,selected==""?L("Без пресета","No preset"):selected,PresetLeft+14,38,PresetWidth-54,25,16,dialog!=0?accent:white,true);
+        }else Text(dc,sharedProfiles?L("Общий профиль","Shared profile"):L("Пресеты","Presets"),PresetLeft+14,20,PresetWidth-54,20,12,dim);
+        Text(dc,selected==""?(sharedProfiles?L("По умолчанию","Default"):L("Без пресета","No preset")):selected,PresetLeft+14,38,PresetWidth-54,25,16,dialog!=0?accent:white,true);
         Symbol(dc,19,PresetLeft+PresetWidth-32,34,19,accent);
         Box(dc,242,14,1,60,line);
         Box(dc,494,14,1,60,line);

@@ -1,0 +1,10 @@
+/baseline/
+/build/
+/PatchVersion.cs
+/patch/payload.zip
+/patch/*.exe
+/ui/payload/
+/ui/*.exe
+/ui/sample/*.png
+/ui/sample/*.ini
+/ui/sample/*.position

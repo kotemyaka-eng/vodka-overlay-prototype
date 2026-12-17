@@ -1,0 +1,972 @@
+diff --git a/launcher/src-tauri/src/main.rs b/launcher/src-tauri/src/main.rs
+index ba7343f..0b69083 100644
+--- a/launcher/src-tauri/src/main.rs
++++ b/launcher/src-tauri/src/main.rs
+@@ -13,6 +13,8 @@ mod pcsetup;
+ mod platform;
+ mod process;
+ mod profiles;
++mod overlay_profiles;
++use overlay_profiles::Bridge;
+ mod quick_play;
+ mod runtimes;
+ mod save_import;
+@@ -106,10 +108,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
+     };
+     let config_path = state.base.join("launcher-config.json");
+     let first_run = first_run::no_config(&config_path);
+-    let (config, notice) = match Config::load(&state.base) {
++    let (mut config, mut notice) = match Config::load(&state.base) {
+         Ok(config) => (config, None),
+         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
+     };
++    if !first_run && notice.is_none() && let Some(sync)=Bridge::enabled()
++        && let Err(error)=sync.bootstrap(&state.base,&mut config) {
++        notice=Some(format!("F10: {error:#}"));
++    }
+     Ok(Bootstrap {
+         platform: platform::capabilities(&state.base, &config),
+         first_run: first_run && notice.is_none(),
+@@ -289,7 +295,13 @@ fn save_config(
+     config: Config,
+ ) -> Reply<()> {
+     let _lock = settings_write(&state.settings_io)?;
++    let sync=Bridge::enabled();
++    if let Some(sync)=&sync {reply(sync.check_config(&state.base,&config))?;}
+     reply(platform::ready(&state.base).and_then(|_| config.save(&state.base)))?;
++    if let Some(sync)=sync && !config.paths.data_dir.as_os_str().is_empty() {
++        let values=reply(settings::load(&reply(config::data_dir(&config.paths.data_dir))?))?;
++        reply(sync.save_active(&config,&values))?;
++    }
+     memory.set_enabled(config.remember_window_state);
+     Ok(())
+ }
+@@ -305,9 +317,19 @@ fn edit_profile(
+         return Err("profile-busy".into());
+     }
+     reply(platform::ready(&state.base))?;
++    if let Some(sync)=Bridge::enabled(){
++        return reply(sync.edit(&state.base,config,action));
++    }
+     profiles::edit(&state.base, config, action).map_err(|error| error.to_string())
+ }
+ 
++#[tauri::command]
++fn poll_overlay_profiles(state:State<'_, Launcher>)->Reply<Option<(Config,Values)>> {
++    let Some(sync)=Bridge::enabled() else { return Ok(None) };
++    let _lock=settings_write(&state.settings_io)?;
++    reply(sync.poll(&state.base))
++}
++
+ #[tauri::command]
+ fn export_profile(state: State<'_, Launcher>, config: Config, path: PathBuf) -> Reply<()> {
+     let _settings = settings_write(&state.settings_io)?;
+@@ -323,7 +345,11 @@ fn load_settings(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<Values>
+ #[tauri::command]
+ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
+     let _lock = settings_write(&state.settings_io)?;
+-    reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))
++    let sync=Bridge::enabled();
++    if let Some(sync)=&sync {reply(sync.clear_to_write())?;}
++    let values=reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))?;
++    if let Some(sync)=sync {reply(sync.refresh(&state.base,&data_dir,&values))?;}
++    Ok(values)
+ }
+ 
+ #[tauri::command]
+@@ -348,10 +374,17 @@ fn save_bindings(
+     bindings: bindings::Bindings,
+ ) -> Reply<bindings::BindingsPayload> {
+     let _lock = settings_write(&state.settings_io)?;
+-    reply(bindings::write_resolved(
++    let sync=Bridge::enabled();
++    if let Some(sync)=&sync {reply(sync.clear_to_write())?;}
++    let result=reply(bindings::write_resolved(
+         &bindings_path, &game_dir, &data_dir, &state.base, Some(&expected),
+         |path| bindings::edit(path, &expected, Some(bindings.clone())),
+-    ))
++    ))?;
++    if let Some(sync)=sync && !data_dir.as_os_str().is_empty() {
++        let values=reply(settings::load(&reply(config::data_dir(&data_dir))?))?;
++        reply(sync.refresh(&state.base,&data_dir,&values))?;
++    }
++    Ok(result)
+ }
+ 
+ #[tauri::command]
+@@ -363,10 +396,17 @@ fn reset_bindings(
+     expected: bindings::Source,
+ ) -> Reply<bindings::BindingsPayload> {
+     let _lock = settings_write(&state.settings_io)?;
+-    reply(bindings::write_resolved(
++    let sync=Bridge::enabled();
++    if let Some(sync)=&sync {reply(sync.clear_to_write())?;}
++    let result=reply(bindings::write_resolved(
+         &bindings_path, &game_dir, &data_dir, &state.base, Some(&expected),
+         |path| bindings::edit(path, &expected, None),
+-    ))
++    ))?;
++    if let Some(sync)=sync && !data_dir.as_os_str().is_empty() {
++        let values=reply(settings::load(&reply(config::data_dir(&data_dir))?))?;
++        reply(sync.refresh(&state.base,&data_dir,&values))?;
++    }
++    Ok(result)
+ }
+ 
+ #[tauri::command]
+@@ -410,6 +450,9 @@ fn guarded_start(
+         Some(config) => config,
+         None => reply(Config::load(&state.base))?,
+     };
++    if let Some(sync)=Bridge::enabled() {
++        reply(sync.check_config(&state.base,&config))?;
++    }
+     start(config)
+ }
+ 
+@@ -735,6 +778,7 @@ fn main() {
+             shortcut::create_desktop_shortcut,
+             shortcut::remove_desktop_shortcut,
+             edit_profile,
++            poll_overlay_profiles,
+             export_profile,
+             load_settings,
+             save_settings,
+diff --git a/launcher/src-tauri/src/overlay_profiles.rs b/launcher/src-tauri/src/overlay_profiles.rs
+new file mode 100644
+index 0000000..56492a5
+--- /dev/null
++++ b/launcher/src-tauri/src/overlay_profiles.rs
+@@ -0,0 +1,699 @@
++//! Optional F10 companion. The launcher owns JSON and the runner owns its own
++//! VPC changes. A request is published after VPC + INI + selected.txt commit.
++//! Serialise launcher-side writes using Launcher::settings_io.
++use crate::{
++    config::{Config, SettingsProfile},
++    profiles::{self, Action},
++    settings::{self, Values},
++};
++use anyhow::{Context, Result, ensure};
++use std::{
++    collections::BTreeMap,
++    fs,
++    path::{Path, PathBuf},
++};
++
++const DEFAULT: &str = "Default";
++const RETRY: &str = "F10 profile changed. Wait for the refresh and try again.";
++const SPLIT: &str = "\n[bindings]\n";
++
++pub(crate) struct Bridge {
++    root: PathBuf,
++    presets: PathBuf,
++}
++
++fn opt(path: &Path) -> Result<Option<String>> {
++    match fs::read_to_string(path) {
++        Ok(v) => Ok(Some(v)),
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
++        Err(e) => Err(e.into()),
++    }
++}
++
++fn update(path: &Path, old: Option<&str>, new: Option<&str>) -> Result<()> {
++    if old == new {
++        return Ok(());
++    }
++    let check = || {
++        ensure!(opt(path)?.as_deref() == old, "{RETRY}");
++        Ok(())
++    };
++    if let Some(text) = new {
++        settings::persist_staged(settings::stage_write(path, text.as_bytes())?, path, check)
++    } else {
++        check()?;
++        fs::remove_file(path)?;
++        Ok(())
++    }
++}
++
++#[derive(Default)]
++struct Writes(Vec<(PathBuf, Option<String>, Option<String>)>);
++impl Writes {
++    fn plan(&mut self, path: PathBuf, after: Option<String>) -> Result<()> {
++        let before = opt(&path)?;
++        if before != after {
++            self.0.push((path, before, after));
++        }
++        Ok(())
++    }
++
++    fn commit(&self) -> Result<()> {
++        for (i, (path, before, after)) in self.0.iter().enumerate() {
++            if let Err(err) = update(path, before.as_deref(), after.as_deref()) {
++                for (p, from, to) in self.0[..i].iter().rev() {
++                    update(p, to.as_deref(), from.as_deref()).context("profile-rollback")?;
++                }
++                return Err(err);
++            }
++        }
++        Ok(())
++    }
++}
++
++fn file_name(name: &str) -> Result<String> {
++    ensure!(
++        !name.is_empty()
++            && name.trim() == name
++            && name.chars().count() <= 40
++            && !name.contains(char::is_control)
++            && !name.eq_ignore_ascii_case(DEFAULT),
++        "profile-name"
++    );
++    let folded = name.to_lowercase();
++    if name
++        .chars()
++        .all(|c| c.is_alphanumeric() || " _-().+".contains(c))
++    {
++        return Ok(format!("p-{folded}.vpc"));
++    }
++    ensure!(folded.len() <= 120, "profile-name");
++    let hex: String = folded
++        .as_bytes()
++        .iter()
++        .map(|b| format!("{b:02x}"))
++        .collect();
++    Ok(format!("p-~{hex}.vpc"))
++}
++
++struct Vpc {
++    name: String,
++    values: Values,
++    key: String,
++    extras: String,
++    bindings: String,
++}
++impl Vpc {
++    fn parse(text: &str) -> Result<Self> {
++        let utf8 = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
++        let (header, bindings) = utf8.split_once(SPLIT).context("invalid-profile")?;
++        let mut lines = header.lines();
++        let name = lines
++            .next()
++            .and_then(|v| v.strip_prefix("VPC1 "))
++            .context("invalid-profile")?;
++        file_name(name)?;
++        let key = lines
++            .next()
++            .and_then(|v| v.strip_prefix("menu_key="))
++            .context("invalid-profile")?;
++        ensure!(key.parse::<u8>().is_ok(), "invalid-profile");
++        let extras = lines
++            .filter(|s| s.starts_with("LARP_") || s.starts_with("VODKA_"))
++            .map(|s| format!("{s}\n"))
++            .collect();
++        Ok(Self {
++            name: name.into(),
++            values: settings::parse(header),
++            key: key.into(),
++            extras,
++            bindings: bindings.to_owned(),
++        })
++    }
++    fn encode(&self, name: &str, values: &Values) -> String {
++        let mut out = format!("VPC1 {name}\nmenu_key={}\n", self.key);
++        for def in settings::SETTINGS
++            .iter()
++            .filter(|d| !d.at_launch() && !d.ini_only())
++        {
++            let value = values
++                .get(def.key)
++                .map(String::as_str)
++                .unwrap_or(settings::DEFAULT);
++            out.push_str(def.key);
++            out.push('=');
++            out.push_str(value);
++            out.push('\n');
++        }
++        out.push_str(&self.extras);
++        out.push_str(SPLIT);
++        out.push_str(&self.bindings);
++        out
++    }
++}
++
++impl Bridge {
++    pub fn enabled() -> Option<Self> {
++        if !cfg!(windows) || cfg!(test) {
++            return None;
++        }
++        let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("VodkaPC");
++        if !root.join("sync-v1.enabled").is_file() {
++            return None;
++        }
++        Some(Self {
++            presets: root.join("presets"),
++            root,
++        })
++    }
++    fn request(&self) -> Result<String> {
++        settings::read_optional(&self.root.join("sync-request.txt"))
++    }
++    fn selected(&self) -> Result<String> {
++        Ok(settings::read_optional(&self.presets.join("selected.txt"))?
++            .trim()
++            .into())
++    }
++    fn ack(&self) -> PathBuf {
++        self.root.join("sync-ack.txt")
++    }
++    fn pending(&self) -> Result<Option<String>> {
++        let token = self.request()?;
++        if token.is_empty() || token == settings::read_optional(&self.ack())? {
++            return Ok(None);
++        }
++        Ok(Some(token))
++    }
++    fn path(&self, name: &str) -> Result<PathBuf> {
++        Ok(self.presets.join(file_name(name)?))
++    }
++    pub fn clear_to_write(&self) -> Result<()> {
++        ensure!(self.pending()?.is_none(), "{RETRY}");
++        Ok(())
++    }
++    pub fn check_config(&self, base: &Path, cfg: &Config) -> Result<()> {
++        self.clear_to_write()?;
++        if let Some(old) = Config::read_saved(base)? {
++            ensure!(
++                old.profiles == cfg.profiles
++                    && (old.active_profile == cfg.active_profile
++                        || (old.active_profile == DEFAULT
++                            && cfg.active_profile.starts_with("Profile "))),
++                "{RETRY}"
++            );
++        }
++        Ok(())
++    }
++    fn current(&self) -> Result<Vpc> {
++        let key = settings::read_optional(&self.root.join("menu-key.txt"))?;
++        let key = key.trim().parse::<u8>().unwrap_or(121).to_string();
++        let extras = settings::read_optional(&self.root.join("experiments.ini"))?
++            .lines()
++            .filter(|s| s.starts_with("VODKA_") || s.starts_with("LARP_"))
++            .map(|s| format!("{s}\n"))
++            .collect();
++        let bindings = settings::read_optional(&self.root.join("bindings.ini"))?
++            .trim_start_matches('\u{feff}')
++            .to_owned();
++        Ok(Vpc {
++            name: String::new(),
++            values: Values::new(),
++            key,
++            extras,
++            bindings,
++        })
++    }
++
++    // Consume every survivor, including inactive snapshots. An outgoing profile
++    // must not read the INI after F10 has switched to the incoming one.
++    fn consume(&self, base: &Path, mut cfg: Config, token: &str) -> Result<Config> {
++        let active = self.selected()?;
++        let old = cfg.active_profile.clone();
++        let mut known = std::mem::take(&mut cfg.profiles);
++        let mut tombstones = Vec::new();
++        for entry in fs::read_dir(&self.root)? {
++            let entry = entry?;
++            let file = entry.file_name();
++            let file = file.to_string_lossy();
++            if !file.starts_with("sync-delete-")
++                || !file.ends_with(".txt")
++                || !entry.file_type()?.is_file()
++            {
++                continue;
++            }
++            let gone = fs::read_to_string(entry.path())?;
++            if !gone.trim().is_empty() && !self.path(gone.trim())?.exists() {
++                known.remove(gone.trim());
++            }
++            tombstones.push(entry.path());
++        }
++        let mut records = BTreeMap::new();
++        for entry in fs::read_dir(&self.presets)? {
++            let entry = entry?;
++            let path = entry.path();
++            if !entry.file_type()?.is_file()
++                || path.extension().and_then(|s| s.to_str()) != Some("vpc")
++            {
++                continue;
++            }
++            let raw = fs::read_to_string(&path)?;
++            if raw
++                .lines()
++                .next()
++                .is_some_and(|s| s.eq_ignore_ascii_case("VPC1 Default"))
++            {
++                continue;
++            }
++            let v = Vpc::parse(&raw)?;
++            if path != self.path(&v.name)? {
++                continue;
++            }
++            records.insert(v.name, v.values);
++        }
++        if !active.is_empty() {
++            ensure!(records.contains_key(&active), "{RETRY}");
++            if old != DEFAULT && old != active && records.contains_key(&old) {
++                known.insert(
++                    old.clone(),
++                    SettingsProfile {
++                        launch: cfg.launch.portable(),
++                        settings: Values::new(),
++                    },
++                );
++            }
++            if let Some(next) = known.remove(&active) {
++                cfg.launch = next.launch.with_local_from(&cfg.launch);
++            }
++            cfg.active_profile = active.clone();
++        }
++        for (name, values) in records {
++            if name == active {
++                continue;
++            }
++            known
++                .entry(name)
++                .or_insert_with(|| SettingsProfile {
++                    launch: cfg.launch.portable(),
++                    settings: Values::new(),
++                })
++                .settings = values;
++        }
++        cfg.profiles = known;
++        ensure!(
++            self.request()? == token && self.selected()? == active,
++            "{RETRY}"
++        );
++        cfg.save(base)?;
++        settings::atomic_write(&self.ack(), token.as_bytes())?;
++        for path in tombstones {
++            let _ = fs::remove_file(path);
++        }
++        Ok(cfg)
++    }
++
++    pub fn poll(&self, base: &Path) -> Result<Option<(Config, Values)>> {
++        let Some(token) = self.pending()? else {
++            return Ok(None);
++        };
++        let current = Config::read_saved(base)?.context("profile-data")?;
++        let values = settings::load(&crate::config::data_dir(&current.paths.data_dir)?)?;
++        Ok(Some((self.consume(base, current, &token)?, values)))
++    }
++
++    fn active(&self, cfg: &Config, values: &Values, writes: &mut Writes) -> Result<()> {
++        let name = &cfg.active_profile;
++        if name != DEFAULT {
++            let path = self.path(name)?;
++            if let Some(raw) = opt(&path)? {
++                let profile = Vpc::parse(&raw)?;
++                ensure!(profile.name == *name, "profile-duplicate");
++            }
++            writes.plan(path, Some(self.current()?.encode(name, values)))?;
++        }
++        let selected = if name == DEFAULT { "" } else { name };
++        writes.plan(self.presets.join("selected.txt"), Some(selected.to_owned()))
++    }
++
++    pub fn save_active(&self, cfg: &Config, values: &Values) -> Result<()> {
++        let mut writes = Writes::default();
++        self.active(cfg, values, &mut writes)?;
++        self.clear_to_write()?;
++        writes.commit()
++    }
++
++    pub fn refresh(&self, base: &Path, data_dir: &Path, values: &Values) -> Result<()> {
++        if let Some(cfg) = Config::read_saved(base)?
++            && cfg.paths.data_dir == data_dir
++        {
++            self.save_active(&cfg, values)?;
++        }
++        Ok(())
++    }
++
++    pub fn bootstrap(&self, base: &Path, config: &mut Config) -> Result<()> {
++        if config.paths.data_dir.as_os_str().is_empty() {
++            return Ok(());
++        }
++        if let Some(token) = self.pending()? {
++            *config = self.consume(base, config.clone(), &token)?
++        }
++        let mut writes = Writes::default();
++        let fallback = self.current()?;
++        for (name, profile) in &config.profiles {
++            if name == DEFAULT {
++                continue;
++            }
++            let path = self.path(name)?;
++            if !path.try_exists()? {
++                writes.plan(path, Some(fallback.encode(name, &profile.settings)))?;
++            }
++        }
++        let name = &config.active_profile;
++        let selected = if name == DEFAULT { "" } else { name.as_str() };
++        if !selected.is_empty() && !self.path(selected)?.try_exists()? {
++            let values = settings::load(&crate::config::data_dir(&config.paths.data_dir)?)?;
++            writes.plan(
++                self.path(selected)?,
++                Some(fallback.encode(selected, &values)),
++            )?;
++        }
++        writes.plan(self.presets.join("selected.txt"), Some(selected.into()))?;
++        self.clear_to_write()?;
++        writes.commit()
++    }
++
++    fn switch(
++        &self,
++        before: &Config,
++        after: &Config,
++        values: &Values,
++        rename: bool,
++        delete: bool,
++    ) -> Result<()> {
++        let mut writes = Writes::default();
++        let old = &before.active_profile;
++        let new = &after.active_profile;
++        let current = self.current()?;
++        let mut copy = None;
++        if old != DEFAULT {
++            let old_path = self.path(old)?;
++            if rename || delete {
++                if rename && let Some(src) = opt(&old_path)? {
++                    copy = Some(Vpc::parse(&src)?);
++                }
++                if delete || self.path(new)? != old_path {
++                    writes.plan(old_path, None)?;
++                }
++            } else if let Some(previous) = after.profiles.get(old) {
++                writes.plan(old_path, Some(current.encode(old, &previous.settings)))?;
++            }
++        }
++        if new != DEFAULT {
++            let path = self.path(new)?;
++            let side = if let Some(source) = copy {
++                ensure!(
++                    !path.try_exists()? || path == self.path(old)?,
++                    "profile-duplicate"
++                );
++                source
++            } else if let Some(raw) = opt(&path)? {
++                let v = Vpc::parse(&raw)?;
++                ensure!(
++                    v.name == *new && before.profiles.contains_key(new),
++                    "profile-duplicate"
++                );
++                let mut effective = v;
++                if !effective.bindings.trim().is_empty() {
++                    let keys = crate::bindings::parse(&effective.bindings)?;
++                    ensure!(!keys.keys.is_empty(), "invalid-profile");
++                    writes.plan(
++                        self.root.join("bindings.ini"),
++                        Some(effective.bindings.clone()),
++                    )?;
++                } else {
++                    effective.bindings = current.bindings.clone();
++                }
++                let mut extra = BTreeMap::new();
++                for line in current.extras.lines().chain(effective.extras.lines()) {
++                    if let Some((key, value)) = line.split_once('=') {
++                        extra.insert(key, value);
++                    }
++                }
++                effective.extras = extra
++                    .iter()
++                    .map(|(key, value)| format!("{key}={value}\n"))
++                    .collect();
++                if !effective.extras.is_empty() {
++                    writes.plan(
++                        self.root.join("experiments.ini"),
++                        Some(effective.extras.clone()),
++                    )?;
++                }
++                writes.plan(self.root.join("menu-key.txt"), Some(effective.key.clone()))?;
++                effective
++            } else {
++                current
++            };
++            writes.plan(path, Some(side.encode(new, values)))?;
++        }
++        let selected = if new == DEFAULT { "" } else { new };
++        writes.plan(self.presets.join("selected.txt"), Some(selected.to_owned()))?;
++        self.clear_to_write()?;
++        writes.commit()
++    }
++
++    // Keep the upstream profile editor in charge of the launch fields and
++    // settings.ini. If the side files fail, restore just this operation in RAM.
++    pub fn edit(&self, base: &Path, cfg: Config, action: Action) -> Result<(Config, Values)> {
++        self.check_config(base, &cfg)?;
++        let rename = matches!(action, Action::Rename(_));
++        let delete = matches!(action, Action::Delete);
++        let config_path = base.join("launcher-config.json");
++        let ini = settings::path(&crate::config::data_dir(&cfg.paths.data_dir)?);
++        let prev_ini = opt(&ini)?;
++        let prev_config = opt(&config_path)?;
++        let (after, values) = profiles::edit(base, cfg.clone(), action)?;
++        let new_ini = opt(&ini)?;
++        let new_config = opt(&config_path)?;
++        if let Err(e) = self.switch(&cfg, &after, &values, rename, delete) {
++            update(&ini, new_ini.as_deref(), prev_ini.as_deref()).context("profile-rollback")?;
++            update(&config_path, new_config.as_deref(), prev_config.as_deref())
++                .context("profile-rollback")?;
++            return Err(e);
++        }
++        Ok((after, values))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    fn setup(root: &Path) -> (Bridge, Config) {
++        let dir = root.join("VodkaPC");
++        let p = dir.join("presets");
++        fs::create_dir_all(&p).unwrap();
++        let mut cfg = Config::default();
++        cfg.paths.data_dir = root.join("data");
++        cfg.paths.bindings = dir.join("bindings.ini");
++        fs::write(
++            &cfg.paths.bindings,
++            "Enabled = 1\nA = Enter\nB = R\nMoveUp = W\n",
++        )
++        .unwrap();
++        cfg.active_profile = "Натив".into();
++        cfg.launch.vsync = true;
++        cfg.save(root).unwrap();
++        let bridge = Bridge {
++            root: dir,
++            presets: p,
++        };
++        (bridge, cfg)
++    }
++    fn put(path: &Path, text: &str) {
++        settings::atomic_write(path, text.as_bytes()).unwrap();
++    }
++    fn lookup(path: &Path) -> Vpc {
++        Vpc::parse(&fs::read_to_string(path).unwrap()).unwrap()
++    }
++    #[test]
++    fn imports_latest_f10_selection_and_preserves_local_choices() {
++        let folder = tempfile::tempdir().unwrap();
++        let base = folder.path();
++        let (b, mut cfg) = setup(base);
++        let mut next = SettingsProfile::default();
++        next.launch.vsync = false;
++        cfg.profiles.insert("Ультра".into(), next);
++        cfg.launch.ultimate_edition = true;
++        cfg.save(base).unwrap();
++        let path = settings::path(&cfg.paths.data_dir);
++        put(&path, "[picture]\nright_stick_sensitivity = 50%\n");
++        put(
++            &b.path("Натив").unwrap(),
++            "VPC1 Натив\nmenu_key=121\nright_stick_sensitivity=130%\n\n[bindings]\nA=Enter\n",
++        );
++        put(
++            &b.path("Ультра").unwrap(),
++            "VPC1 Ультра\nmenu_key=121\nright_stick_sensitivity=50%\n\n[bindings]\nA=Enter\n",
++        );
++        put(&b.presets.join("selected.txt"), "Ультра");
++        put(&b.root.join("sync-request.txt"), "1\tLOAD\tУльтра");
++        assert!(b.check_config(base, &cfg).is_err());
++        b.bootstrap(base, &mut cfg).unwrap();
++        assert_eq!(cfg.active_profile, "Ультра");
++        assert!(!cfg.launch.vsync);
++        assert!(cfg.launch.ultimate_edition);
++        assert_eq!(
++            cfg.profiles["Натив"].settings["right_stick_sensitivity"],
++            "130%"
++        );
++        assert!(cfg.profiles["Натив"].launch.vsync);
++        assert!(b.poll(base).unwrap().is_none());
++        put(&path, "[picture]\nright_stick_sensitivity = 175%\n");
++        b.refresh(
++            base,
++            &cfg.paths.data_dir,
++            &settings::load(&cfg.paths.data_dir).unwrap(),
++        )
++        .unwrap();
++        let u = b.path("Ультра").unwrap();
++        assert_eq!(lookup(&u).values["right_stick_sensitivity"], "175%");
++        fs::remove_file(b.path("Натив").unwrap()).unwrap();
++        put(&b.root.join("sync-delete-2.txt"), "Натив");
++        put(&b.root.join("sync-request.txt"), "3\tSAVE\tУльтра");
++        let (fresh, _) = b.poll(base).unwrap().unwrap();
++        assert!(fresh.profiles.is_empty());
++        assert!(b.check_config(base, &cfg).is_err());
++    }
++    #[test]
++    fn edit_switch_rename_delete_and_default() {
++        let folder = tempfile::tempdir().unwrap();
++        let base = folder.path();
++        let (b, mut cfg) = setup(base);
++        let path = settings::path(&cfg.paths.data_dir);
++        put(&path, "[picture]\nright_stick_sensitivity = 130%\n");
++        let exp = b.root.join("experiments.ini");
++        put(&exp, "VODKA_BATCH_DETILE=1\n");
++        b.bootstrap(base, &mut cfg).unwrap();
++        let original = b.path("Натив").unwrap();
++        assert_eq!(lookup(&original).values["right_stick_sensitivity"], "130%");
++        let (cfg, _) = b.edit(base, cfg, Action::Create("Ультра".into())).unwrap();
++        put(&cfg.paths.bindings, "Enabled = 1\nA = W\nB = Q\n");
++        put(&exp, "VODKA_BATCH_DETILE=0\n");
++        let values = settings::save(
++            &cfg.paths.data_dir,
++            &Values::from([("right_stick_sensitivity".into(), "50%".into())]),
++        )
++        .unwrap();
++        b.save_active(&cfg, &values).unwrap();
++        let (cfg, _) = b.edit(base, cfg, Action::Select("Натив".into())).unwrap();
++        assert!(
++            fs::read_to_string(&cfg.paths.bindings)
++                .unwrap()
++                .contains("Enter")
++        );
++        assert_eq!(fs::read_to_string(&exp).unwrap(), "VODKA_BATCH_DETILE=1\n");
++        assert_eq!(
++            settings::load(&cfg.paths.data_dir).unwrap()["right_stick_sensitivity"],
++            "130%"
++        );
++        let (cfg, _) = b.edit(base, cfg, Action::Rename("Test/é".into())).unwrap();
++        assert!(!original.exists());
++        let target = b.path("Test/é").unwrap();
++        assert_eq!(target.parent(), Some(b.presets.as_path()));
++        assert_eq!(lookup(&target).name, "Test/é");
++        let (cfg, _) = b.edit(base, cfg, Action::Delete).unwrap();
++        assert_eq!(cfg.active_profile, "Default");
++        assert!(!target.exists());
++        assert_eq!(b.selected().unwrap(), "");
++        let (cfg, _) = b.edit(base, cfg, Action::Select("Ультра".into())).unwrap();
++        assert_eq!(
++            settings::load(&cfg.paths.data_dir).unwrap()["right_stick_sensitivity"],
++            "50%"
++        );
++    }
++    #[test]
++    fn conflict_rolls_back_without_overwriting_other_profile() {
++        let folder = tempfile::tempdir().unwrap();
++        let base = folder.path();
++        let (b, mut cfg) = setup(base);
++        b.bootstrap(base, &mut cfg).unwrap();
++        let collision = b.path("occupied").unwrap();
++        put(&collision, "unknown payload");
++        assert!(
++            b.edit(base, cfg.clone(), Action::Create("occupied".into()))
++                .is_err()
++        );
++        assert_eq!(Config::read_saved(base).unwrap().unwrap(), cfg);
++        assert_eq!(fs::read_to_string(collision).unwrap(), "unknown payload");
++        assert_eq!(b.selected().unwrap(), "Натив");
++        assert!(file_name("Default").is_err());
++        assert!(file_name("abc\tdef").is_err());
++        assert!(file_name(&"😀".repeat(40)).is_err());
++    }
++    #[test]
++    #[ignore = "Requires synthetic runner fixture directory"]
++    fn import_runner_fixture() {
++        let base = PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap())
++            .canonicalize()
++            .unwrap();
++        assert_eq!(
++            base,
++            PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
++                .canonicalize()
++                .unwrap()
++        );
++        assert!(base.components().any(|c| c.as_os_str() == "qa25"));
++        let src = base.join("VodkaPC");
++        let folder = tempfile::tempdir().unwrap();
++        let (b, mut cfg) = setup(folder.path());
++        for entry in fs::read_dir(src.join("presets")).unwrap() {
++            let entry = entry.unwrap();
++            if entry.file_type().unwrap().is_file() {
++                fs::copy(entry.path(), b.presets.join(entry.file_name())).unwrap();
++            }
++        }
++        fs::copy(
++            src.join("sync-request.txt"),
++            b.root.join("sync-request.txt"),
++        )
++        .unwrap();
++        for filename in ["experiments.ini", "bindings.ini", "menu-key.txt"] {
++            if src.join(filename).is_file() {
++                fs::copy(src.join(filename), b.root.join(filename)).unwrap();
++            }
++        }
++        let active = lookup(&b.path("Натив").unwrap());
++        assert_eq!(active.values["right_stick_sensitivity"], "130%");
++        let text = settings::apply_profile("", &active.values).unwrap();
++        put(&settings::path(&cfg.paths.data_dir), &text);
++        b.bootstrap(folder.path(), &mut cfg).unwrap();
++        assert_eq!(cfg.active_profile, "Натив");
++        assert_eq!(
++            cfg.profiles["Ультра"].settings["right_stick_sensitivity"],
++            "50%"
++        );
++        let vals = settings::save(
++            &cfg.paths.data_dir,
++            &Values::from([("left_stick_sensitivity".into(), "80%".into())]),
++        )
++        .unwrap();
++        b.refresh(folder.path(), &cfg.paths.data_dir, &vals)
++            .unwrap();
++        let latest = lookup(&b.path("Натив").unwrap());
++        assert_eq!(latest.values["left_stick_sensitivity"], "80%");
++        assert_eq!(latest.values["right_stick_sensitivity"], "130%");
++        let output = base.join("return");
++        fs::create_dir(&output).unwrap();
++        let out = output.join("VodkaPC/presets");
++        fs::create_dir_all(&out).unwrap();
++        for name in ["Натив", "Ультра"] {
++            fs::copy(b.path(name).unwrap(), out.join(file_name(name).unwrap())).unwrap();
++        }
++        fs::copy(b.presets.join("selected.txt"), out.join("selected.txt")).unwrap();
++        fs::copy(
++            settings::path(&cfg.paths.data_dir),
++            output.join("settings.ini"),
++        )
++        .unwrap();
++    }
++}
+diff --git a/launcher/src-tauri/src/process/environment.rs b/launcher/src-tauri/src/process/environment.rs
+index 3df6303..450a230 100644
+--- a/launcher/src-tauri/src/process/environment.rs
++++ b/launcher/src-tauri/src/process/environment.rs
+@@ -165,6 +165,12 @@ pub(super) fn build(
+         .stdout(Stdio::piped())
+         .stderr(Stdio::piped());
+     child.env("LARP_LOG", "info").env("NO_COLOR", "1");
++    if std::env::var_os("VODKA_PROFILE_SYNC").is_some() {
++        child.env_remove("VODKA_PROFILE_SYNC");
++    }
++    if kind == Kind::Play && crate::Bridge::enabled().is_some() {
++        child.env("VODKA_PROFILE_SYNC","1");
++    }
+     if kind == Kind::Profile {
+         return Ok(child);
+     }
+diff --git a/launcher/src-tauri/src/process/runner.rs b/launcher/src-tauri/src/process/runner.rs
+index 62f5d8e..587513d 100644
+--- a/launcher/src-tauri/src/process/runner.rs
++++ b/launcher/src-tauri/src/process/runner.rs
+@@ -128,7 +128,10 @@ impl Runner {
+         self.check_cancelled()?;
+         if kind == Kind::Play {
+             let changes = ctx.settings_changes(&config, changes);
+-            settings::save(&config.paths.data_dir, &changes)?;
++            let values=settings::save(&config.paths.data_dir, &changes)?;
++            if let Some(sync)=crate::Bridge::enabled(){
++                sync.save_active(&config,&values)?;
++            }
+         }
+         let logs = base.join("logs");
+         fs::create_dir_all(&logs)?;
+diff --git a/launcher/src/main.ts b/launcher/src/main.ts
+index 83bfd16..378de7d 100644
+--- a/launcher/src/main.ts
++++ b/launcher/src/main.ts
+@@ -76,10 +76,13 @@ import {
+   updateSystemBadge,
+   updateTopbarLiveChip,
+ } from './shell'
+-import { editProfile, profileEditBlocked, showProfileEditor } from './profiles'
++import { editProfile, profileEditBlocked, refreshProfileControls, showProfileEditor } from './profiles'
+ import { state } from './state'
++import { clearTrimUndo } from './vram-fit'
+ import {
+   type Bootstrap,
++  type Config,
++  type Values,
+   type Hardware,
+   type LaunchOptions,
+   type LogFilter,
+@@ -98,6 +101,47 @@ import './theme.css'
+ import './style.css'
+ import './shell.css'
+ 
++// Read the backend's committed profile generation independently of the visible tab.
++// Background WebView timers can be throttled, so also poll on focus and after Play.
++let profilePollPending = false
++let lastProfileError = ''
++function pollOverlayProfiles(): void {
++  if (profilePollPending || state.editingProfile || state.savingCount || state.firstRunPending ||
++      state.updateInstalling || state.capturingBind || state.bindingsSaveTimer !== undefined ||
++      Object.keys(state.pendingSettingWrites).length) return
++  profilePollPending = true
++  const run = state.configQueue.then(async () => {
++    const revision = state.settingsRequest
++    const response = await invoke<[Config, Values] | null>('poll_overlay_profiles')
++    lastProfileError = ''
++    if (!response) return
++    const [next, values] = response
++    const switched = state.config.activeProfile !== next.activeProfile
++    state.config.activeProfile = next.activeProfile
++    state.config.profiles = next.profiles
++    if (switched) state.config.launch = next.launch
++    if (revision === state.settingsRequest && !Object.keys(state.pendingSettingWrites).length) {
++      state.settingsRequest++
++      state.values = values
++      state.settingsLoaded = true
++    }
++    clearTrimUndo()
++    if (state.tab === 'Play' || state.tab === 'Settings') {
++      if (switched) renderPane()
++      else {
++        refreshProfileControls()
++        refreshSettingsViewPreservingFocus()
++      }
++    }
++    updateChrome()
++    void refreshBindings()
++  })
++  state.configQueue = run.catch(error => {
++    if (String(error) !== lastProfileError) setNotice(error, true)
++    lastProfileError = String(error)
++  }).finally(() => { profilePollPending = false })
++}
++
+ function wireEvents(): void {
+   app.addEventListener('click', async event => {
+     const target = event.target as HTMLElement
+@@ -586,7 +630,11 @@ async function detectHardware(): Promise<void> {
+   }
+ }
+ 
+-void main().catch(error => {
++void main().then(() => {
++  if (state.boot.platform?.importPath) return
++  window.setInterval(pollOverlayProfiles, 1000)
++  window.addEventListener('focus', pollOverlayProfiles)
++}).catch(error => {
+   if (!el('notice')) mountShell()
+   setNotice(error, true)
+ })
+diff --git a/launcher/src/profiles.ts b/launcher/src/profiles.ts
+index 1a28838..78d3308 100644
+--- a/launcher/src/profiles.ts
++++ b/launcher/src/profiles.ts
+@@ -8,6 +8,7 @@ import { t } from './i18n'
+ import { flushPendingWrites } from './pages/settings'
+ import { el, isBusyProcess, tx } from './render'
+ import { state } from './state'
++import { refreshBindings } from './pages/keybinds'
+ import type { Config, Values } from './types'
+ import { esc } from './ui'
+ import { views } from './views'
+@@ -115,6 +116,7 @@ async function editProfile(action: ProfileOperation): Promise<void> {
+     clearTrimUndo()
+     setNotice()
+     views.renderPane()
++    if (typeof refreshBindings === 'function') void refreshBindings()
+   } catch (error) {
+     setNotice(action.kind === 'export' ? t('Could not export the profile.') : profileError(error), true)
+     el('notice')?.scrollIntoView({ block: 'nearest' })

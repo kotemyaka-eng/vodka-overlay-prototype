@@ -16,6 +16,7 @@ class PanelCheck {
         using(var fileStream=File.Create(file))encoder.Save(fileStream);
     }
     [STAThread] static void Main(){
+        Check25();
         Check24();
         Check23();
         Check22();
@@ -67,6 +68,34 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(0);Require(p.height==652,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
         var restored=new SettingsPanel(file);Require(restored.height==652&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check25(){
+        var ini=Path.GetFullPath("sample/test25-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(ini);
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var line in File.ReadAllLines("sample/menu25.tsv"))p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");p.Receive("SYNC\t1");p.Receive("SHOW");
+        p.Go(5);
+        Require(p.List.Count==53&&p.Current.Key=="left_stick_sensitivity","4 controller controls + 49 KBM");
+        Require(p.List[4].Id=="c0"&&p.List[18].Id=="c14"&&p.List[23].Id=="c19","KBM IDs stable");
+        Require(p.List[0].Values.Length==15&&p.List[0].Values.Last()=="200%","stick range incl defaults");
+        Render(p,"sample/controls25.png");
+        p.SetIndex(9);Require(sent.Last()=="SET g41 9","left stick sensitivity");
+        p.ActionKey(2);p.SetIndex(2);Require(sent.Last()=="SET g42 2","left stick quadratic");
+        p.ActionKey(2);p.SetIndex(2);Require(sent.Last()=="SET g43 2","right stick sensitivity");
+        p.ActionKey(2);p.SetIndex(1);Require(sent.Last()=="SET g44 1","right stick linear");
+        p.SetQuery("геймпад");Require(p.List.Count(r=>r.Key.Contains("_stick_"))==4,"stick search");
+        p.ActionKey(32);p.OpenPresets();Render(p,"sample/profiles25.png");
+        p.PresetClick(new Point(600,150),false);Require(p.dialog==1,"cannot remove active profile");
+        p.PresetClick(new Point(600,193),false);Require(p.dialog==5&&p.target=="Ультра","inactive deletion confirms");
+        p.ActionKey(32);p.PresetClick(new Point(310,320),false);
+        Require(p.dialog==2&&sent.Last()=="NAMING 1","save as on left half");
+        p.ActionKey(32);p.ActionKey(32);p.SetMenuLanguage(true);
+        p.OpenPresets();Render(p,"sample/profiles25-en.png");p.ActionKey(32);
+        p.Receive("SYNC\t0");p.OpenPresets();p.PresetClick(new Point(310,320),false);
+        Require(p.dialog==3,"Americas has manual Save");
+        File.Delete(ini);
     }
     static void Check24(){
         var file=Path.GetFullPath("sample/test24-"+Guid.NewGuid().ToString("N")+".ini");
@@ -543,4 +572,3 @@ internal sealed partial class PanelWindow {
         }
     }
 }
-

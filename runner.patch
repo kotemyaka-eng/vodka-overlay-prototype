@@ -1,8 +1,8 @@
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index b1b7384..9a2c802 100644
+index 2c39ee0..327c9fa 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
-@@ -250,6 +250,8 @@ enum Console {
+@@ -275,6 +275,8 @@ enum Console {
  fn main() -> Result<()> {
      #[cfg(windows)]
      tune_allocator();
@@ -486,10 +486,10 @@ index 0000000..8bc6889
 +    }
 +}
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index e13ecb6..fc67dea 100644
+index d61ae0e..d1a6435 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -24,6 +24,7 @@ use crate::askwhy::{Ask, Who};
+@@ -25,6 +25,7 @@ use crate::heapfeed::heap_scatter_enabled as heap_scatter_on;
  use crate::hostmem::Pool;
  
  mod cardwait;
@@ -497,7 +497,7 @@ index e13ecb6..fc67dea 100644
  mod sweepfree;
  pub(crate) mod sendprep;
  
-@@ -15574,7 +15575,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
+@@ -17080,7 +17081,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
  
  /// The flags of a present at interval 0 ([`TEARING`]).
  pub(crate) fn present_flags() -> DXGI_PRESENT {
@@ -506,7 +506,7 @@ index e13ecb6..fc67dea 100644
  }
  
  /// Whether explicit VSync (`LARP_VSYNC=1`) was requested.
-@@ -15612,6 +15613,7 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
+@@ -17118,6 +17119,7 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
  }
  
  struct Presenter {
@@ -514,7 +514,7 @@ index e13ecb6..fc67dea 100644
      swap_chain: IDXGISwapChain3,
      width: u32,
      height: u32,
-@@ -16353,6 +16355,10 @@ impl Host {
+@@ -17868,6 +17870,10 @@ impl Host {
                  return None;
              }
          }
@@ -525,7 +525,7 @@ index e13ecb6..fc67dea 100644
          if (p.width, p.height, p.format) != (width, height, format) {
              // Presents sent ahead hold back buffers until they have run.
              settle_now(WHY_SYNC);
-@@ -16394,6 +16400,7 @@ impl Host {
+@@ -17909,6 +17915,7 @@ impl Host {
                  }
                  Err(e) => {
                      tracing::warn!(error = %e, width, height, "swap chain: not resized");
@@ -533,7 +533,7 @@ index e13ecb6..fc67dea 100644
                      return None;
                  }
              }
-@@ -16562,7 +16569,11 @@ impl Host {
+@@ -18085,7 +18092,11 @@ impl Host {
                  let _zone = larp_tracy::zone!("swap chain Present");
                  let called = std::time::Instant::now();
                  #[cfg(windows)]
@@ -546,7 +546,7 @@ index e13ecb6..fc67dea 100644
                  if xefg {
                      crate::xefg::before_present();
                  }
-@@ -16597,9 +16608,19 @@ impl Host {
+@@ -18120,9 +18131,19 @@ impl Host {
          height: u32,
          format: DXGI_FORMAT,
      ) -> windows::core::Result<Presenter> {
@@ -569,7 +569,7 @@ index e13ecb6..fc67dea 100644
          };
          self.log_video_memory("right before the swap chain is made");
          // SAFETY: plain object creation for our window.
-@@ -16702,14 +16723,28 @@ impl Host {
+@@ -18225,14 +18246,28 @@ impl Host {
                  (u64::from(width) << 32) | u64::from(height),
                  Ordering::Release,
              );
@@ -599,7 +599,7 @@ index e13ecb6..fc67dea 100644
                  let _ = PostMessageW(
                      Some(hwnd),
                      WM_APP_BORDERLESS,
-@@ -16720,8 +16755,6 @@ impl Host {
+@@ -18243,8 +18278,6 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -608,7 +608,7 @@ index e13ecb6..fc67dea 100644
              tracing::info!(
                  width,
                  height,
-@@ -16733,6 +16766,7 @@ impl Host {
+@@ -18256,6 +18289,7 @@ impl Host {
              );
              self.log_video_memory("right after the swap chain is made");
              Ok(Presenter {
@@ -616,7 +616,7 @@ index e13ecb6..fc67dea 100644
                  swap_chain,
                  width,
                  height,
-@@ -16956,6 +16990,7 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -18479,6 +18513,7 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -624,7 +624,7 @@ index e13ecb6..fc67dea 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -17750,13 +17785,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
+@@ -19480,13 +19515,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
      WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
  }
  
@@ -696,7 +696,7 @@ index e13ecb6..fc67dea 100644
              let ok = made.is_ok();
              let _ = sender.send(made.map(|h| h.0 as usize));
              if ok {
-@@ -17776,6 +17866,31 @@ extern "system" fn window_proc(
+@@ -19506,6 +19596,31 @@ extern "system" fn window_proc(
      wparam: WPARAM,
      lparam: LPARAM,
  ) -> LRESULT {
@@ -728,7 +728,7 @@ index e13ecb6..fc67dea 100644
      if closes_game_window(hwnd.0, message, wparam.0)
          && let Some(end) = ON_WINDOW_GONE.get()
      {
-@@ -17821,6 +17936,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
+@@ -19551,6 +19666,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
  /// exists it is remembered for startup; after, it switches live on the
  /// window's own thread.
  pub fn ask_display_mode(borderless: bool) {
@@ -736,7 +736,7 @@ index e13ecb6..fc67dea 100644
      let asked = if borderless { ASKED_BORDERLESS } else { ASKED_WINDOWED };
      DISPLAY_ASKED.store(asked, Ordering::Release);
      let hwnd = SHOWN_IN.load(Ordering::Acquire);
-@@ -17839,6 +17955,7 @@ pub fn ask_display_mode(borderless: bool) {
+@@ -19569,6 +19685,7 @@ pub fn ask_display_mode(borderless: bool) {
  
  /// Current live window mode string for the in-game settings menu.
  pub fn display_mode_status() -> String {
@@ -744,7 +744,7 @@ index e13ecb6..fc67dea 100644
      if SHOWN_IN.load(Ordering::Acquire) == 0 {
          return String::new();
      }
-@@ -17863,6 +17980,14 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -19593,6 +19710,14 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
      if shown != 0 && hwnd as usize == shown && matches!(message, WM_ACTIVATE | WM_SIZE) {
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
@@ -759,7 +759,7 @@ index e13ecb6..fc67dea 100644
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
-@@ -17990,6 +18115,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -19720,6 +19845,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          return false;
      }
      if message == WM_SYSKEYDOWN && lparam & REPEAT == 0 {
@@ -770,7 +770,7 @@ index e13ecb6..fc67dea 100644
          switch_borderless(HWND(hwnd));
      }
      true
-@@ -18015,6 +18144,11 @@ unsafe impl Send for Windowed {}
+@@ -19745,6 +19874,11 @@ unsafe impl Send for Windowed {}
  static WINDOWED: Mutex<Option<Windowed>> = Mutex::new(None);
  /// Packed swapchain dimensions `(width << 32) | height` for borderless aspect fitting.
  static SWAPCHAIN_SIZE: AtomicU64 = AtomicU64::new(0);
@@ -782,7 +782,7 @@ index e13ecb6..fc67dea 100644
  /// Full-monitor black backdrop window behind a letterboxed borderless game window.
  static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
  
-@@ -18377,8 +18511,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
+@@ -20107,8 +20241,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
      }
  }
  
@@ -793,7 +793,7 @@ index e13ecb6..fc67dea 100644
      // SAFETY: registers our class once and creates a window of it.
      unsafe {
          let instance = GetModuleHandleW(None)?;
-@@ -18398,13 +18532,17 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+@@ -20128,13 +20262,17 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
              bottom: height as i32,
          };
          AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false)?;
@@ -1176,7 +1176,7 @@ index 0000000..22bd0e3
 +    }
 +}
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index 5c8ed1a..a89cf54 100644
+index 9c0092e..96f88e5 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
 @@ -91,6 +91,8 @@ mod fillclose;
@@ -1189,17 +1189,31 @@ index 5c8ed1a..a89cf54 100644
  pub mod list;
  #[cfg(feature = "diagnostics")]
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
-index 4039115..1cf7deb 100644
+index 4039115..13093ef 100644
 --- a/crates/larp-gpu/src/overlay.rs
 +++ b/crates/larp-gpu/src/overlay.rs
-@@ -183,13 +183,15 @@ pub fn panel_scale() -> u32 {
+@@ -181,15 +181,29 @@ pub fn panel_scale() -> u32 {
+     PANEL_PERCENT.load(Ordering::Relaxed)
+ }
  
++/// Forward the same activity window as the native startup banner, even
++/// when its count has not changed or the cache is still being enumerated.
++#[derive(Clone, Copy)]
++pub(crate) struct BuildProgress {
++    pub made: u64,
++    pub total: u64,
++    pub pressure: Option<(&'static str, u64)>,
++    pub headline: &'static str,
++    pub detail: Option<&'static str>,
++    pub meter: bool,
++}
++
  /// Shows `panel` in the middle of the top from the next present on, in
  /// place of the one shown there.
 -pub(crate) fn show_at_top(panel: Panel) {
-+pub(crate) fn show_at_top(panel: Panel, made: u64, total: u64, pressure: Option<(&'static str, u64)>) {
++pub(crate) fn show_at_top(panel: Panel, progress: BuildProgress) {
      put(Place::Top, panel);
-+    perf::progress(Some((made, total, pressure)));
++    perf::progress(Some(progress));
  }
  
  /// Shows no panel at the top from the next present on.
@@ -1209,7 +1223,7 @@ index 4039115..1cf7deb 100644
  }
  
  /// Shows the advisor's `panel` under the top's from the next present on.
-@@ -200,16 +202,23 @@ pub(crate) fn show_alert(panel: Panel) {
+@@ -200,16 +214,23 @@ pub(crate) fn show_alert(panel: Panel) {
  /// Shows no advisor panel from the next present on.
  pub(crate) fn hide_alert() {
      take_away(Place::Alert);
@@ -1235,7 +1249,7 @@ index 4039115..1cf7deb 100644
  }
  
  /// A cell of the grid before scaling: the smoothed glyph (10 x 18) and a
-@@ -1090,7 +1099,7 @@ mod copy {
+@@ -1090,7 +1111,7 @@ mod copy {
          // The settings menu has the advisor's `Limiter:` row itself: no
          // alert or bar over the game while it shows.
          let menu = shown(Place::Middle);
@@ -1244,7 +1258,7 @@ index 4039115..1cf7deb 100644
          let mut buffers = Vec::new();
          // All visible panels share one snapshot, even during a live adjustment.
          let hdr_white = crate::hdr::hdr_active().then(crate::hdr::paper_white);
-@@ -1115,6 +1124,7 @@ mod copy {
+@@ -1115,6 +1136,7 @@ mod copy {
              }
              buffers.push(buffer);
          }
@@ -1252,7 +1266,7 @@ index 4039115..1cf7deb 100644
          (!buffers.is_empty()).then_some(buffers)
      }
  
-@@ -1129,8 +1139,10 @@ mod copy {
+@@ -1129,8 +1151,10 @@ mod copy {
          room: Room,
      ) -> Option<(ID3D12Resource, [u32; 4])> {
          let Output { width, height, .. } = output;
@@ -1264,10 +1278,10 @@ index 4039115..1cf7deb 100644
          }
          let mut drawn = DRAWN[place as usize].lock().unwrap_or_else(|e| e.into_inner());
 diff --git a/crates/larp-gpu/src/overlay/advisor.rs b/crates/larp-gpu/src/overlay/advisor.rs
-index 6ad73b5..67d44dd 100644
+index 07f3bd2..c5e2d4c 100644
 --- a/crates/larp-gpu/src/overlay/advisor.rs
 +++ b/crates/larp-gpu/src/overlay/advisor.rs
-@@ -853,6 +853,51 @@ pub fn latest() -> Option<Diagnosis> {
+@@ -854,6 +854,51 @@ pub fn latest() -> Option<Diagnosis> {
      *LATEST.lock().unwrap_or_else(|e| e.into_inner())
  }
  
@@ -1319,7 +1333,7 @@ index 6ad73b5..67d44dd 100644
  /// Changes whenever [`latest`]'s summary does: the settings menu draws
  /// itself again when it moved.
  pub fn generation() -> u64 {
-@@ -967,6 +1012,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -968,6 +1013,7 @@ fn tick(now: Instant, fps: Option<f32>) {
      let mode = mode();
      let watched = super::menu_shown() || super::perf::panel_open();
      if mode == Mode::Off && !watched {
@@ -1327,7 +1341,7 @@ index 6ad73b5..67d44dd 100644
          publish(None);
          let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
          state.alerts.step(now, [None; KINDS.len()], mode);
-@@ -976,6 +1022,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -977,6 +1023,7 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      let sample = gather(fps);
@@ -1335,7 +1349,7 @@ index 6ad73b5..67d44dd 100644
      let diagnosis = diagnose(&sample);
      publish(Some(diagnosis));
      let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-@@ -986,7 +1033,12 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -987,7 +1034,12 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      match &banner {
@@ -1350,7 +1364,7 @@ index 6ad73b5..67d44dd 100644
      }
      let shown = state.alerts.shown;
 diff --git a/crates/larp-gpu/src/overlay/perf.rs b/crates/larp-gpu/src/overlay/perf.rs
-index 3d74db5..b4d267a 100644
+index 4c24743..01a11db 100644
 --- a/crates/larp-gpu/src/overlay/perf.rs
 +++ b/crates/larp-gpu/src/overlay/perf.rs
 @@ -26,20 +26,20 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -1427,7 +1441,7 @@ index 3d74db5..b4d267a 100644
      });
      static WAKE: Condvar = Condvar::new();
      static WORKER: OnceLock<bool> = OnceLock::new();
-+    type Progress = (u64, u64, Option<(&'static str, u64)>);
++    use crate::overlay::BuildProgress as Progress;
 +    static SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 +    static NOTICE_SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 +
@@ -1483,7 +1497,7 @@ index 3d74db5..b4d267a 100644
          };
          drop(previous);
      }
-@@ -508,16 +558,134 @@ mod sampler {
+@@ -508,16 +558,137 @@ mod sampler {
          }
      }
  
@@ -1527,10 +1541,13 @@ index 3d74db5..b4d267a 100644
 +    }
 +
 +    fn with_progress(mut msg: String, progress: Option<Progress>) -> String {
-+        if let Some((made, total, pressure)) = progress {
++        if let Some(Progress { made, total, pressure, headline, detail, meter }) = progress {
 +            use std::fmt::Write;
 +            msg.pop();
-+            let _ = write!(msg, "\tbuild={made}/{total}");
++            let _ = write!(msg, "\tbuild={made}/{total}\tphase={headline}\tmeter={}", u8::from(meter));
++            if let Some(line) = detail {
++                let _ = write!(msg, "\tdetail={line}");
++            }
 +            if let Some((kind, slots)) = pressure {
 +                let _ = write!(msg, "\tpressure={kind}/{slots}");
 +            }
@@ -1622,7 +1639,7 @@ index 3d74db5..b4d267a 100644
                  if let Some(figures) = &figures {
                      panel = Some((session, figures.panel()));
                  }
-@@ -525,6 +693,14 @@ mod sampler {
+@@ -525,6 +696,14 @@ mod sampler {
                  if *made_for != session {
                      return None;
                  }
@@ -1637,7 +1654,7 @@ index 3d74db5..b4d267a 100644
                  prepare_corner(panel, output?)
              }));
              let ready = result.unwrap_or_else(|_| {
-@@ -909,6 +1085,55 @@ mod sampler {
+@@ -923,6 +1102,63 @@ mod sampler {
          use super::*;
          use crate::framewarp::{OverlayStats, WarpState};
  
@@ -1655,13 +1672,21 @@ index 3d74db5..b4d267a 100644
 +            let simple = "F9\t0\t100\n";
 +            assert_eq!(with_progress(simple.into(), None), simple);
 +            for kind in ["ram", "commit"] {
-+                let msg = with_progress(simple.into(), Some((8, 10, Some((kind, 2)))));
-+                assert_eq!(msg, format!("F9\t0\t100\tbuild=8/10\tpressure={kind}/2\n"));
++                let progress = Progress {
++                    made: 8, total: 10, pressure: Some((kind, 2)), meter: true,
++                    headline: "Loading shaders from cache...", detail: Some("Compiling missing shaders..."),
++                };
++                let msg = with_progress(simple.into(), Some(progress));
++                assert_eq!(msg, format!("F9\t0\t100\tbuild=8/10\tphase=Loading shaders from cache...\tmeter=1\tdetail=Compiling missing shaders...\tpressure={kind}/2\n"));
 +            }
 +            for mode in 1..=3 {
 +                let packet = format!("F9\t{mode}\t125\tfps=42\n");
-+                assert_eq!(with_progress(packet, Some((0, 0, None))),
-+                           format!("F9\t{mode}\t125\tfps=42\tbuild=0/0\n"));
++                let progress = Progress {
++                    made: 3, total: 7, pressure: None, meter: false,
++                    headline: "Checking shader cache...", detail: None,
++                };
++                assert_eq!(with_progress(packet, Some(progress)),
++                           format!("F9\t{mode}\t125\tfps=42\tbuild=3/7\tphase=Checking shader cache...\tmeter=0\n"));
 +            }
 +        }
 +
@@ -1694,14 +1719,14 @@ index 3d74db5..b4d267a 100644
          fn vram_rows_distinguish_target_from_dxgi_budget() {
              let rows = vram_rows(10 << 30, Some(8 << 30), 9 << 30);
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index a69a783..b10532e 100644
+index aa51488..3683278 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2375,7 +2375,14 @@ fn progress() {
-             };
-             if visible && shown != Some((made, of, pressure)) {
-                 shown = Some((made, of, pressure));
--                crate::overlay::show_at_top(progress_panel(made, of, pressure));
+@@ -2507,7 +2507,18 @@ fn progress(baseline: ProgressCounts) {
+             let state = (text, made, of, pressure);
+             if visible && shown != Some(state) {
+                 shown = Some(state);
+-                crate::overlay::show_at_top(progress_panel(text, made, of, pressure));
 +                let workers = pressure.as_ref().map(|p| {
 +                    let kind = match p.resource {
 +                        super::MemoryLimit::Commit => "commit",
@@ -1709,7 +1734,11 @@ index a69a783..b10532e 100644
 +                    };
 +                    (kind, p.slots as u64)
 +                });
-+                crate::overlay::show_at_top(progress_panel(made, of, pressure), made, of, workers);
++                let progress = crate::overlay::BuildProgress {
++                    made, total: of, pressure: workers,
++                    headline: text.headline, detail: text.detail, meter: text.meter,
++                };
++                crate::overlay::show_at_top(progress_panel(text, made, of, pressure), progress);
              } else if !visible && shown.take().is_some() {
                  crate::overlay::hide_top();
              }
@@ -1752,10 +1781,10 @@ index a645ee9..b691654 100644
          list.DrawInstanced(3, 1, 0, 0);
      }
 diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
-index ed7755d..11a87fd 100644
+index 9d95713..29adb87 100644
 --- a/crates/larp-hle/src/modules/gameinput.rs
 +++ b/crates/larp-hle/src/modules/gameinput.rs
-@@ -532,8 +532,9 @@ fn menu_chord(pads: &[Option<PadState>; PADS], hid: Option<PadState>) -> bool {
+@@ -534,8 +534,9 @@ fn menu_chord(pads: &[Option<PadState>; PADS], hid: Option<PadState>) -> bool {
  fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
      use crate::settings as menu;
      // Virtual keys: F10, F7, the arrows, Enter, Escape, Tab, Page Up, Page Down.
@@ -1767,7 +1796,7 @@ index ed7755d..11a87fd 100644
          (0x76, menu::FIRST_PERSON),
          (0x26, menu::UP),
          (0x28, menu::DOWN),
-@@ -554,11 +555,14 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
+@@ -556,11 +557,14 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
          (LEFT_SHOULDER, menu::PREV_PAGE),
          (RIGHT_SHOULDER, menu::NEXT_PAGE),
      ];
@@ -1783,7 +1812,7 @@ index ed7755d..11a87fd 100644
      // The left stick as a d-pad.
      for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT)] {
          if on {
-@@ -954,6 +958,62 @@ fn joined_input(mode: playstation::Mode, pads: &[Option<PadState>; PADS], hid: O
+@@ -951,6 +955,66 @@ fn joined_input(mode: playstation::Mode, pads: &[Option<PadState>; PADS], hid: O
      }
  }
  
@@ -1816,7 +1845,9 @@ index ed7755d..11a87fd 100644
 +            }
 +            *old = pad;
 +        }
-+        if key_press { Some(LastInput::KeyboardMouse) } else { detected }
++        // Preserve the upstream tie-break before sensitivity changes the axes.
++        // A fresh key still wins over a held, stationary pad on the next poll.
++        detected.or_else(|| key_press.then_some(LastInput::KeyboardMouse))
 +    }
 +}
 +
@@ -1828,6 +1859,8 @@ index ed7755d..11a87fd 100644
 +    let ps = [false, true, false, false];
 +    let key = [KeyState {virtual_key:b'W', ..Default::default()}];
 +    let xbox = PadState {buttons:A, ..Default::default()};
++    pads[0] = Some(PadState {left_x:1.0,..Default::default()});
++    assert_eq!(PromptActivity::default().sample(&key,&pads,&ps,None,false),Some(Pad));
 +    pads[0] = Some(PadState {left_x:0.19,..Default::default()});
 +    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(KeyboardMouse));
 +    assert_eq!(changes.sample(&key,&pads,&ps,None,false),None);
@@ -1846,7 +1879,7 @@ index ed7755d..11a87fd 100644
  fn host_activity(pads: &[Option<PadState>; PADS], ps_slots: &[bool; PADS]) -> Option<LastInput> {
      let mut activity = None;
      for (pad, &is_ps) in pads.iter().zip(ps_slots) {
-@@ -1786,13 +1846,14 @@ impl Hub {
+@@ -1783,13 +1847,14 @@ impl Hub {
          larp_gpu::queue::on_present(stats::presented);
          let mut auto = AutoHid::default();
          let mut reports = Vec::new();
@@ -1863,16 +1896,31 @@ index ed7755d..11a87fd 100644
              }
          });
          std::thread::spawn(move || {
-@@ -1835,7 +1896,7 @@ impl Hub {
+@@ -1832,14 +1897,20 @@ impl Hub {
      }
  
      /// Reads the host once; device callbacks run on the calling thread.
 -    fn poll(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>) {
+-        self.poll_with_gameplay(auto, reports, crate::mouselook::pad_gameplay);
 +    fn poll(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, inputs: &mut PromptActivity) {
++        self.poll_inputs(auto, reports, inputs, crate::mouselook::pad_gameplay);
+     }
+ 
+-    fn poll_with_gameplay(
++    #[cfg(test)]
++    fn poll_with_gameplay(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, gameplay: impl FnOnce() -> bool) {
++        self.poll_inputs(auto, reports, &mut PromptActivity::default(), gameplay);
++    }
++
++    fn poll_inputs(
+         &self,
+         auto: &mut AutoHid,
+         reports: &mut Vec<(u64, PadState)>,
++        inputs: &mut PromptActivity,
+         gameplay: impl FnOnce() -> bool,
+     ) {
          stats::poll_begins();
-         let mode = playstation::mode();
-         let (mut pads, host_ids, ps_slots, keys, scripted, script_b) = {
-@@ -1867,12 +1928,15 @@ impl Hub {
+@@ -1873,12 +1944,15 @@ impl Hub {
          }
          let activity = host_activity(&pads, &ps_slots);
          let physical_zero = pads[0];
@@ -1890,18 +1938,45 @@ index ed7755d..11a87fd 100644
              menumouse::on_pad_activity();
              if !HOST_PAD_USED.load(Ordering::Relaxed) {
                  HOST_PAD_USED.store(true, Ordering::Relaxed);
-@@ -1951,9 +2015,6 @@ impl State {
+@@ -1896,9 +1970,6 @@ impl Hub {
+         };
+         let chord = host_pad.buttons & (VIEW | MENU) == (VIEW | MENU) && menu_chord(&pads, hid_ps_pad);
+         let (pad, keys) = hotkeys_and_menu(host_pad, keys, back, chord);
+-        // A full push at 25% no longer clears pressed()'s threshold. Use
+-        // the original reading for prompt arbitration even with keys held.
+-        let pad_pressed = pad.is_some_and(|p| p.pressed());
+         let pad = pad.map(|raw| {
+             let pad = sticks::shaped(raw, physical_zero, pads[0], gameplay);
+             if larp_gpu::framewarp::active() {
+@@ -1907,7 +1978,7 @@ impl Hub {
+             larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
+             pad
+         });
+-        let events = self.state().poll(&self.devices, pad, pad_pressed, keys);
++        let events = self.state().poll(&self.devices, pad, keys);
+         stats::polled();
+         self.deliver(events);
+     }
+@@ -1954,7 +2025,6 @@ impl State {
+         &mut self,
+         devices: &[Device; DEVICES],
+         pad: Option<PadState>,
+-        pad_pressed: bool,
+         keys: Vec<KeyState>,
+     ) -> Vec<Event> {
+         let now = now();
+@@ -1976,9 +2046,6 @@ impl State {
              None if HOST_PAD_USED.load(Ordering::Relaxed) => (PadState::default(), false),
              None => (fallback(&keys), false),
          };
--        if !pad.pressed() && (!keys.is_empty() || typed.pressed()) {
+-        if !pad_pressed && (!keys.is_empty() || typed.pressed()) {
 -            note_input(LastInput::KeyboardMouse);
 -        }
          let typed = self.taps.poll(typed, retain_taps, now);
          self.update(devices, PAD, Some(Value::Pad(with_keys(pad, &typed))), now, &mut events);
          self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
 diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
-index 8216c3f..54ccb2a 100644
+index 7dfca2e..0983f6d 100644
 --- a/crates/larp-hle/src/modules/gameinput/mnk.rs
 +++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
 @@ -228,6 +228,8 @@ const WHEEL_QUEUE_MAX: usize = 16;
@@ -1947,7 +2022,7 @@ index 8216c3f..54ccb2a 100644
      }
  }
  
-@@ -879,14 +896,49 @@ fn upsert_ini_key(text: &str, key_name: &str, aliases: &[&str], value: &str) ->
+@@ -904,14 +921,49 @@ fn upsert_ini_key(text: &str, key_name: &str, aliases: &[&str], value: &str) ->
  }
  
  fn save_atomic(path: &Path, text: &str) -> std::io::Result<()> {
@@ -2000,7 +2075,7 @@ index 8216c3f..54ccb2a 100644
  }
  
  fn parse(file: &str) -> Result<Bindings, String> {
-@@ -1269,6 +1321,12 @@ fn fallback_base() -> Option<PathBuf> {
+@@ -1294,6 +1346,12 @@ fn fallback_base() -> Option<PathBuf> {
  fn configured_path() -> (PathBuf, bool) {
      let env_path = std::env::var_os("LARP_MNK_BINDINGS").map(PathBuf::from);
      let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
@@ -2013,7 +2088,7 @@ index 8216c3f..54ccb2a 100644
      resolve_bindings_path(env_path, exe_dir.as_deref(), fallback_base().as_deref())
  }
  
-@@ -1459,20 +1517,21 @@ fn watch_bindings() {
+@@ -1484,20 +1542,21 @@ fn watch_bindings() {
  fn save_edit(edit: impl FnOnce(&str) -> Result<String, String>) -> Result<PathBuf, String> {
      let live = store().ok_or("bindings.ini not active")?;
      let mut raw = live.raw_text.lock().unwrap_or_else(|e| e.into_inner());
@@ -2042,7 +2117,7 @@ index 8216c3f..54ccb2a 100644
      live.publish(&mut raw, text, bindings);
      Ok(live.path.clone())
  }
-@@ -1517,6 +1576,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
+@@ -1542,6 +1601,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
          return Vec::new();
      };
      larp_game::prompts::use_driving_keys(driving_keys_of(&b));
@@ -2050,7 +2125,7 @@ index 8216c3f..54ccb2a 100644
      bound_keys_of(&b)
  }
  
-@@ -1539,6 +1599,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
+@@ -1564,6 +1624,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      KeyCapLayout::foot(|source| layout.source(source))
  }
  
@@ -2081,10 +2156,12 @@ index 8216c3f..54ccb2a 100644
  fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      // Boats free the handbrake binding. If it becomes the first usable fire
      // key, reuse its prebuilt cap at the actual fire destination.
-@@ -1663,6 +1747,47 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
+@@ -1688,6 +1772,49 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
      store().map(|live| live.path.clone())
  }
  
++pub(crate) fn bindings_revision() -> u64 { CONFIG_REV.load(Acquire) }
++
 +pub(crate) fn preset_keys() -> Option<String> {
 +    let live = store()?;
 +    let raw = live.raw_text.lock().unwrap_or_else(|e| e.into_inner());
@@ -2129,7 +2206,7 @@ index 8216c3f..54ccb2a 100644
  pub(crate) fn aim_sensitivity() -> f32 {
      load_bindings()
          .and_then(|b| b.aim.sensitivity)
-@@ -2476,7 +2601,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2506,7 +2633,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
      let now = Instant::now();
      static START: OnceLock<Instant> = OnceLock::new();
      let ms = now.duration_since(*START.get_or_init(|| now)).as_millis() as u64;
@@ -2142,7 +2219,7 @@ index 8216c3f..54ccb2a 100644
      let held = |vk: u8| match vk {
          _ if ui != UiMode::None && (is_mouse_button(vk) || vk == WHEEL_UP || vk == WHEEL_DOWN) => false,
          WHEEL_UP | WHEEL_DOWN => wheel_key == Some(vk),
-@@ -2613,12 +2742,36 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2643,12 +2774,36 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
          larp_game::prompts::KeyCapLayout::default()
      };
      caps.show();
@@ -2181,7 +2258,7 @@ index 8216c3f..54ccb2a 100644
          keys,
          seat,
          cinematic,
-@@ -2629,9 +2782,32 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2659,9 +2814,32 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
          m.stick,
          gameplay_controls,
      );
@@ -2214,7 +2291,7 @@ index 8216c3f..54ccb2a 100644
  
  /// The poll reports Shift, Ctrl and Alt by side only (`0xA0`..=`0xA5`).
  /// Each generic modifier (`0x10`..=`0x12`) matches either physical key.
-@@ -2649,6 +2825,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
+@@ -2679,6 +2857,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
      keys.iter().any(|k| sides.contains(&k.virtual_key))
  }
  
@@ -2229,7 +2306,7 @@ index 8216c3f..54ccb2a 100644
  /// A sprint click starts this long after the player starts moving (the
  /// stick already pushed when the game sees it in), and holds this long.
  const SPRINT_DELAY: Duration = Duration::from_millis(60);
-@@ -2952,6 +3136,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+@@ -2982,6 +3168,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
          }
          wm::WM_KILLFOCUS => {
              LATCHED.lose_focus();
@@ -2237,7 +2314,7 @@ index 8216c3f..54ccb2a 100644
              crate::mouselook::clear_motion();
              crate::native_actions::clear_wheel();
          }
-@@ -3116,13 +3301,14 @@ mod tests {
+@@ -3180,13 +3367,14 @@ mod tests {
          assert!(!saved.contains("AutoPadLayout"));
          // Block the atomic save and check that neither the live hook nor the
          // thread-local cache sees the failed edit.
@@ -2255,7 +2332,7 @@ index 8216c3f..54ccb2a 100644
          assert!(result.is_err());
          assert!(step.is_err());
          assert_eq!(aim_sensitivity(), 0.0014);
-@@ -3219,6 +3405,69 @@ mod tests {
+@@ -3283,6 +3471,69 @@ mod tests {
          .expect("stock bindings parse")
      }
  
@@ -2326,7 +2403,7 @@ index 8216c3f..54ccb2a 100644
      fn radio_skips_automatic_stick_routes_but_keeps_manual_control() {
          for wheel in [false, true] {
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index 41cb1a1..699b8db 100644
+index 276f768..fab57ad 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
 @@ -27,7 +27,9 @@
@@ -2532,7 +2609,7 @@ index 0000000..4f243e5
 +    }
 +}
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 7bd5411..b31260a 100644
+index 299c399..ab46cee 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
 @@ -6,6 +6,9 @@
@@ -2545,7 +2622,31 @@ index 7bd5411..b31260a 100644
  
  use std::time::{Duration, Instant};
  
-@@ -143,6 +146,7 @@ struct CloseHold {
+@@ -93,7 +96,13 @@ enum ControlRow {
+ 
+ fn control_rows(s: &State) -> Vec<ControlRow> {
+     let mut rows: Vec<_> = on_page(s, CONTROLS_PAGE).into_iter().map(ControlRow::PadSetting).collect();
+-    rows.extend([
++    rows.extend(keyboard_rows());
++    rows
++}
++
++// Keep c0..c48 stable. Pad options already use the native settings IDs.
++fn keyboard_rows() -> Vec<ControlRow> {
++    let mut rows = vec![
+         ControlRow::AimSensitivity,
+         ControlRow::StickSensitivity,
+         ControlRow::InvertY,
+@@ -104,7 +113,7 @@ fn control_rows(s: &State) -> Vec<ControlRow> {
+         ControlRow::WheelWeaponSwitch,
+         ControlRow::AutoPadLayout,
+         ControlRow::PromptStyle,
+-    ]);
++    ];
+     for i in 0..mnk::CONTROLS.len() {
+         rows.push(ControlRow::Bind(i));
+     }
+@@ -151,6 +160,7 @@ struct CloseHold {
  
  #[derive(Default)]
  pub(super) struct Menu {
@@ -2553,7 +2654,7 @@ index 7bd5411..b31260a 100644
      open: bool,
      page: usize,
      /// Per page: the option the cursor is on and the first one shown.
-@@ -272,6 +276,11 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
+@@ -281,6 +291,11 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
      }
      s.menu.held = held;
  
@@ -2565,7 +2666,7 @@ index 7bd5411..b31260a 100644
      // F10 is reserved even while waiting for Enter/A to go up or capturing
      // a new binding. Neither a stuck key nor a simultaneous click can trap it.
      if pressed & TOGGLE != 0 {
-@@ -720,6 +729,12 @@ fn change(s: &mut State, o: usize, to: Pick) {
+@@ -741,6 +756,12 @@ fn change(s: &mut State, o: usize, to: Pick) {
          tracing::warn!(path = %s.path.display(), %e, "settings: menu choice not saved");
          return;
      }
@@ -2580,10 +2681,10 @@ index 7bd5411..b31260a 100644
      let when = match opt.when(s.live) {
 diff --git a/crates/larp-hle/src/settings/menu/modern.rs b/crates/larp-hle/src/settings/menu/modern.rs
 new file mode 100644
-index 0000000..1bfe483
+index 0000000..41be0ca
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/modern.rs
-@@ -0,0 +1,938 @@
+@@ -0,0 +1,981 @@
 +//! Modern menu. The companion draws the panel; only the normal settings
 +//! thread accepts edits. The renderer never receives a file path to write.
 +use super::*;
@@ -2663,7 +2764,7 @@ index 0000000..1bfe483
 +        assert!(data.contains("Генератор кадров"));
 +        assert_eq!(
 +            data.lines().filter(|x| x.starts_with("ROW\t")).count(),
-+            s.opts.len() + control_rows().len() - 1 + experiments::COUNT
++            s.opts.len() + keyboard_rows().len() - 1 + experiments::COUNT
 +        );
 +        std::fs::write(dir.join("menu.tsv"), data).unwrap();
 +        let idx = s
@@ -2729,6 +2830,8 @@ index 0000000..1bfe483
 +
 +#[derive(Default)]
 +pub(super) struct Session {
++    sync_checked: Option<Instant>,
++    seen_bindings: u64,
 +    nr_checked: Option<Instant>,
 +    nr_status: String,
 +    trial: Option<Trial>,
@@ -2792,6 +2895,7 @@ index 0000000..1bfe483
 +        return 6;
 +    }
 +    match key {
++        "left_stick_sensitivity" | "left_stick_curve" | "right_stick_sensitivity" | "right_stick_curve" => 5,
 +        "resolution" | "display_mode" | "hdr" | "frame_rate" | "gamma" | "sync_interval"
 +        | "desired_fps" | "hdr_peak_brightness" | "hdr_black_level" | "hdr_brightness"
 +        | "hdr_paper_white" | "perf_alerts" => 0,
@@ -2849,12 +2953,13 @@ index 0000000..1bfe483
 +
 +fn control_info(row: ControlRow) -> (&'static str, &'static str) {
 +    match row {
++        ControlRow::PadSetting(_) => unreachable!("pad options have native IDs"),
 +        ControlRow::AimSensitivity => (
 +            "Чувствительность мыши",
 +            "Точность движения прицела. Клавиши [ и ] меняют чувствительность во время игры.",
 +        ),
 +        ControlRow::StickSensitivity => (
-+            "Скорость правого стика",
++            "Мышь в режиме правого стика",
 +            "Скорость мыши при управлении правым стиком в мини-играх.",
 +        ),
 +        ControlRow::InvertY => (
@@ -2937,6 +3042,11 @@ index 0000000..1bfe483
 +            let _=writeln!(out,"ROW\t6\tg{i}\train_fix\tchoice\tИсправление дождя\t{selected}\t0=Как в лаунчере|1=Выкл.|2=Вкл.\t«Как в лаунчере» сохраняет выбор, сделанный перед запуском. Остальные варианты действуют сразу вне миссий и роликов.\tRain fix\t0=Launcher|1=Off|2=On\tLauncher follows the pre-launch setting. Overrides apply immediately outside missions and cutscenes.");
 +            continue;
 +        }
++        if matches!(def.key,"left_stick_curve"|"right_stick_curve") && opt.env.is_none(){
++            let (title,help)=ru::setting(def.key).unwrap();
++            let _=writeln!(out,"ROW\t5\tg{i}\t{}\tchoice\t{title}\t{}\t0=Авто|1=Линейный|2=Квадратичный\t{help}\t{}\t0=Auto|1=Linear|2=Quadratic\t{}",def.key,index(opt.wanted),def.label,def.about);
++            continue;
++        }
 +        let (title, help) = ru::setting(def.key).unwrap_or((def.label, def.about));
 +        if def.target==Target::PerfAlerts && opt.env.is_none(){
 +            let selected=index(opt.wanted).max(1);
@@ -3012,6 +3122,7 @@ index 0000000..1bfe483
 +                | "upscaler_sharpening"
 +                | "first_person_fov"
 +                | "panel_scale"
++                | "left_stick_sensitivity" | "right_stick_sensitivity"
 +                | "gamma"
 +                | "crowd_density"
 +                | "traffic_density"
@@ -3048,7 +3159,7 @@ index 0000000..1bfe483
 +            clean(&detail), clean(def.label), english.join("|"),clean(&format!("{} {effect}",def.about))
 +        );
 +    }
-+    for (i, row) in control_rows().into_iter().enumerate() {
++    for (i, row) in keyboard_rows().into_iter().enumerate() {
 +        if matches!(row, ControlRow::ResetDefaults) {
 +            continue;
 +        }
@@ -3078,7 +3189,7 @@ index 0000000..1bfe483
 +                choices,
 +            )
 +        };
-+        let (en_title,_,_,en_help)=control_row_view(row);
++        let (en_title,_,_,en_help)=control_row_view(s,row);
 +        let en_choices=if let ControlRow::Bind(n)=row {
 +            format!("0={}", clean(&mnk::format_binding(mnk::CONTROLS[n].key)))
 +        }else{
@@ -3140,7 +3251,7 @@ index 0000000..1bfe483
 +            change(s, number, pick(value));
 +        }
 +    } else if id.starts_with('c')
-+        && let Some(&row) = control_rows().get(number)
++        && let Some(&row) = keyboard_rows().get(number)
 +        && mnk::enabled()
 +    {
 +        if let ControlRow::Bind(i) = row {
@@ -3166,6 +3277,16 @@ index 0000000..1bfe483
 +    close_with(s, BACK_SOURCES | TOGGLE);
 +    mnk::set_capturing_rebind(false);
 +    WHEEL.store(0, Relaxed);
++}
++
++fn sync_edit(s:&mut State){
++    if !presets::linked(){return}
++    if let Err(e)=presets::autosave(s){
++        tracing::warn!(%e,"F10: profile save failed");
++        send(s,"SYNC_ERROR".into());
++    }else{
++        send(s,presets::list());
++    }
 +}
 +
 +fn record(s: &mut State, which: usize, keys: &[u8], held: u32) {
@@ -3206,6 +3327,7 @@ index 0000000..1bfe483
 +    };
 +    s.menu.desktop.wait_release = true;
 +    send(s, snapshot(s));
++    if result.is_ok() && vk!=27 {sync_edit(s);}
 +    if let Err(e) = result {
 +        send(s, format!("NOTE\t{}", clean(&e)));
 +    }
@@ -3256,6 +3378,21 @@ index 0000000..1bfe483
 +        return None;
 +    }
 +
++    let mut updated=false;
++    if presets::linked() && s.menu.desktop.trial.is_none() && s.menu.desktop.recording.is_none()
++        && (pressed & TOGGLE!=0 || s.menu.desktop.sync_checked.is_none_or(|t|t.elapsed()>=Duration::from_secs(1))) {
++        s.menu.desktop.sync_checked=Some(Instant::now());
++        match presets::read_live(s) {
++            Ok(changed)=>updated=changed,
++            Err(e)=>tracing::warn!(%e,"F10: could not refresh launcher settings"),
++        }
++        let revision=mnk::bindings_revision();
++        if s.menu.desktop.seen_bindings!=revision {
++            s.menu.desktop.seen_bindings=revision;
++            updated=true;
++        }
++        if updated && s.menu.desktop.open {send(s,presets::list());}
++    }
 +    if !s.menu.desktop.open {
 +        if pressed & TOGGLE == 0 {
 +            return None;
@@ -3284,10 +3421,11 @@ index 0000000..1bfe483
 +        send(s, snapshot(s));
 +        send(s, presets::list());
 +        update_nr(s,true);
++        send(s,format!("SYNC\t{}",u8::from(presets::linked())));
 +        send(s, "SHOW".into());
 +        return Some(true);
 +    }
-+    let mut changed = false;
++    let mut changed = updated;
 +    let mut confirm=pressed&CONFIRM!=0;
 +    let mut cancel=pressed&(BACK|TOGGLE)!=0;
 +    let mut started=false;
@@ -3355,6 +3493,7 @@ index 0000000..1bfe483
 +                        TOGGLE_KEY.get().unwrap().store(F10, Relaxed);
 +                    }
 +                }
++                sync_edit(s);
 +                changed = true;
 +            }
 +            Some("MOUSE") => {
@@ -3371,9 +3510,11 @@ index 0000000..1bfe483
 +                if let (Some(id), Some(n)) =
 +                    (words.next(), words.next().and_then(|v| v.parse().ok()))
 +                {
++                    if presets::linked(){let _=presets::read_live(s);}
 +                    set(s, id, n);
 +                    started=s.menu.desktop.trial.is_some();
 +                    changed = s.menu.desktop.recording.is_none();
++                    if changed && !started {sync_edit(s);}
 +                }
 +            }
 +            Some("RESET") => {
@@ -3384,7 +3525,8 @@ index 0000000..1bfe483
 +                        if let Err(e) = mnk::reset_defaults() {
 +                            send(s, format!("NOTE\t{}", clean(&e)));
 +                        }
-+                    } else {
++                    }
++                    {
 +                        for i in 0..s.opts.len() {
 +                            let d = s.opts[i].def;
 +                            if !d.at_launch()
@@ -3397,6 +3539,7 @@ index 0000000..1bfe483
 +                            }
 +                        }
 +                    }
++                    sync_edit(s);
 +                    changed = true;
 +                }
 +            }
@@ -3422,6 +3565,7 @@ index 0000000..1bfe483
 +                if !keep {exclusive::cancel()}
 +                s.menu.desktop.trial=None;
 +                s.menu.desktop.wait_release=true;
++                sync_edit(s);
 +                send(s,"TRIAL 0".into());
 +                send(s,snapshot(s));
 +                if exclusive::failed()||decision==Decision::Keep&&!keep{send(s,"MODE ERROR".into())}
@@ -3524,10 +3668,10 @@ index 0000000..1bfe483
 +}
 diff --git a/crates/larp-hle/src/settings/menu/presets.rs b/crates/larp-hle/src/settings/menu/presets.rs
 new file mode 100644
-index 0000000..f4cb80e
+index 0000000..3e5ba72
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/presets.rs
-@@ -0,0 +1,485 @@
+@@ -0,0 +1,664 @@
 +//! Named snapshots of the options editable here, separate from the window theme.
 +use super::*;
 +use super::super::experiments;
@@ -3542,12 +3686,73 @@ index 0000000..f4cb80e
 +        .join("VodkaPC").join("presets"))
 +}
 +fn location(folder: &Path, name: &str) -> io::Result<PathBuf> {
-+    if name.is_empty() || name.trim()!=name || name.chars().count()>24 ||
-+        !name.chars().all(|c| c.is_alphanumeric() || " _-().+".contains(c)) {
++    if name.is_empty() || name.trim()!=name || name.chars().count()>40 || name.chars().any(char::is_control) {
++        return Err(Error::other("Название профиля должно содержать от 1 до 40 символов"));
++    }
++    // Keep the original naming and validation rules in the standalone menu.
++    if !linked() && (name.chars().count()>24 || !name.chars().all(|c|c.is_alphanumeric()||" _-().+".contains(c))) {
 +        return Err(Error::other("Название до 24 символов. Используй буквы, цифры и пробелы."));
 +    }
-+    Ok(folder.join(format!("p-{}.vpc",name.to_lowercase())))
++    let lower=name.to_lowercase();
++    let stem=if name.chars().all(|c| c.is_alphanumeric() || " _-().+".contains(c)){
++        lower
++    }else{
++        if lower.len()>120 {return Err(Error::other("Слишком длинное имя профиля"));}
++        let mut encoded=String::from("~");
++        for byte in lower.bytes(){let _=write!(encoded,"{byte:02x}");}
++        encoded
++    };
++    Ok(folder.join(format!("p-{stem}.vpc")))
 +}
++
++// Keep desktop profiles and runner files separate from the stock launch path.
++// Only the patched launcher may opt its child process into the shared protocol.
++pub(super) fn linked() -> bool {
++    static LINK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *LINK.get_or_init(|| std::env::var("VODKA_PROFILE_SYNC").as_deref()==Ok("1")
++        && home().is_ok_and(|dir|dir.parent().is_some_and(|p|p.join("sync-v1.enabled").is_file())))
++}
++
++fn notify(folder:&Path,action:&str,name:&str) -> io::Result<()> {
++    let dir=folder.parent().ok_or_else(|| Error::other("Нет папки профилей"))?;
++    let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++        .map_err(Error::other)?.as_nanos().to_string();
++    let request=dir.join("sync-request.txt");
++    if action=="DELETE" {
++        save(&dir.join(format!("sync-delete-{stamp}.txt")),None,name)?;
++    }
++    save(&request,read_settings(&request)?.as_deref(),&format!("{stamp}\t{action}\t{name}"))
++}
++
++// Only refresh values that the launcher actually changed. A VPC-only setting,
++// an unavailable option or an invalid value must not reset adjacent controls.
++pub(super) fn read_live(s:&mut State) -> io::Result<bool> {
++    let Some(text)=read_settings(&s.path)? else{return Ok(false)};
++    if text.is_empty() || text==s.file.text(){return Ok(false)}
++    let pending=file::File::parse(&text);
++    if pending.strays().next().is_some(){return Ok(false)}
++    let previous=s.file.entries().map(|e|e.key).collect::<std::collections::HashSet<_>>();
++    let entries=pending.entries().map(|e|(e.key,e.value)).collect::<std::collections::HashMap<_,_>>();
++    let mut changes=Vec::new();
++    for (i,o) in s.opts.iter().enumerate(){
++        let def=o.def;
++        if o.env.is_some()||def.at_launch()||def.ini_only(){continue}
++        let value=match entries.get(def.key){
++            Some(v)=>*v,
++            None if previous.contains(def.key)=>"default",
++            None=>continue,
++        };
++        let Some(to)=super::super::parse(def,value) else{continue};
++        if o.wanted!=to && !hidden(def,index(to)){
++            changes.push((i,to,o.text(o.wanted)));
++        }
++    }
++    let changed=!changes.is_empty();
++    s.file=pending;
++    for (i,to,was) in changes {apply_saved_choice(s,i,to,was)}
++    Ok(changed)
++}
++
 +fn names(folder: &Path) -> Vec<String> {
 +    let mut list=Vec::new();
 +    if let Ok(files)=std::fs::read_dir(folder) {
@@ -3677,14 +3882,14 @@ index 0000000..f4cb80e
 +    Some((key.trim(),value.trim()))
 +}
 +fn control_id(key:&str)->String{
-+    let row=control_rows().into_iter().position(|row|{
++    let row=keyboard_rows().into_iter().position(|row|{
 +        let name=match row{
 +            ControlRow::AimSensitivity=>"AimSensitivity",ControlRow::StickSensitivity=>"Sensitivity",
 +            ControlRow::InvertY=>"InvertY",ControlRow::SprintMode=>"SprintMode",
 +            ControlRow::KeyboardDriving=>"KeyboardDriving",ControlRow::VehicleAutoCenter=>"VehicleAutoCenter",
 +            ControlRow::NativeActions=>"NativeActions",ControlRow::WheelWeaponSwitch=>"WheelWeaponSwitch",
 +            ControlRow::AutoPadLayout=>"AutoPadLayout",ControlRow::PromptStyle=>"Prompts",
-+            ControlRow::Bind(n)=>mnk::CONTROLS[n].key,ControlRow::ResetDefaults=>return false,
++            ControlRow::Bind(n)=>mnk::CONTROLS[n].key,ControlRow::ResetDefaults|ControlRow::PadSetting(_)=>return false,
 +        };
 +        name.eq_ignore_ascii_case(key)
 +    });
@@ -3741,6 +3946,7 @@ index 0000000..f4cb80e
 +    Ok((stamp.finish(),diff))
 +}
 +pub(super) fn describe(s:&State,out:&mut String){
++    if linked(){return;}
 +    let Ok(folder)=home()else{return};
 +    let Ok(Some(active))=read_settings(&folder.join("selected.txt"))else{return};
 +    let name=active.trim();
@@ -3831,13 +4037,130 @@ index 0000000..f4cb80e
 +    save(&active,read_settings(&active)?.as_deref(),name)?;
 +    Ok(message)
 +}
++
++// Write the preset before signalling the launcher. Its config is owned by
++// the launcher alone. An existing profile can include locked or future keys.
++fn shared_snapshot(s:&State,name:&str,prior:Option<&str>)->io::Result<String>{
++    use std::collections::HashSet;
++    let current=snapshot(s,name)?;
++    let Some(prior)=prior else{return Ok(current)};
++    let prior=prior.replace("\r\n","\n");
++    let (original,keys)=prior.split_once(SPLIT).ok_or_else(||Error::other("Файл профиля повреждён"))?;
++    if original.lines().next()!=Some(format!("VPC1 {name}").as_str()){
++        return Err(Error::other("Профиль изменён в лаунчере"));
++    }
++    let (head,now)=current.split_once(SPLIT).ok_or_else(||Error::other("Некорректный профиль"))?;
++    let fields=head.lines().filter_map(|line|line.split_once('=').map(|p|p.0)).collect::<HashSet<_>>();
++    let mut result=head.to_owned();
++    for line in original.lines().skip(1){
++        if let Some((key,_))=line.split_once('=') && !fields.contains(key){
++            result.push('\n');result.push_str(line);
++        }
++    }
++    result.push_str(SPLIT);
++    result.push_str(if now.is_empty(){keys}else{now});
++    Ok(result)
++}
++
++pub(super) fn autosave(s:&mut State)->io::Result<()>{
++    let folder=home()?;
++    std::fs::create_dir_all(&folder)?;
++    let selected=folder.join("selected.txt");
++    let old=read_settings(&selected)?;
++    let active=old.as_deref().unwrap_or("").trim();
++    if active.is_empty() || active=="Default" {
++        let name=(1..).map(|i|format!("Profile {i}"))
++            .find(|name|location(&folder,name).is_ok_and(|p|!p.exists())).unwrap();
++        run(s,&folder,"NEW",&name)?;
++        return notify(&folder,"NEW",&name);
++    }
++    let path=location(&folder,active)?;
++    let prior=read_settings(&path)?.ok_or_else(||Error::other("Активный профиль отсутствует"))?;
++    let next=shared_snapshot(s,active,Some(&prior))?;
++    if prior!=next {
++        if read_settings(&selected)?!=old{return Err(Error::other("Активный профиль изменился"))}
++        save(&path,Some(&prior),&next)?;
++    }
++    notify(&folder,"SAVE",active)
++}
++
 +pub(super) fn command(s:&mut State,action:&str,name:&str)->io::Result<String>{
-+    run(s,&home()?,action,name.trim())
++    let folder=home()?;
++    let name=name.trim();
++    if !linked(){return run(s,&folder,action,name)}
++    if name.eq_ignore_ascii_case("Default")||!matches!(action,"NEW"|"DELETE"|"LOAD"){
++        return Err(Error::other("Недоступно для общего профиля"))
++    }
++    let active=read_settings(&folder.join("selected.txt"))?.unwrap_or_default();
++    if name.to_lowercase()==active.trim().to_lowercase()&&action=="DELETE"{
++        return Err(Error::other("Сначала выбери другой профиль"))
++    }
++    let result=run(s,&folder,action,name)?;
++    notify(&folder,action,name)?;
++    Ok(result)
 +}
 +
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    #[ignore="Uses disposable launcher/F10 profile copies"]
++    fn shared_profiles_25(){
++        let dir=PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
++        assert_eq!(std::env::var_os("LOCALAPPDATA").unwrap(),dir.as_os_str());
++        assert_eq!(std::env::var_os("LARP_MNK_BINDINGS").unwrap(),dir.join("bindings.ini").as_os_str());
++        assert!(linked());
++        let ini=dir.join("settings.ini");
++        super::super::super::load(ini.clone());
++        let mut guard=state();
++        let s=guard.as_mut().unwrap();
++        let folder=home().unwrap();
++        let base=folder.parent().unwrap();
++        let right=s.opts.iter().position(|o|o.def.key=="right_stick_sensitivity").unwrap();
++        let left=s.opts.iter().position(|o|o.def.key=="left_stick_sensitivity").unwrap();
++        let value=|s:&State,i:usize| s.opts[i].wanted.map(|k|s.opts[i].def.choices[k].text);
++        if std::env::var_os("VODKA_RETURN").is_some(){
++            let back=dir.join("return/settings.ini");
++            std::fs::copy(back,&ini).unwrap();
++            assert!(read_live(s).unwrap());
++            assert_eq!(value(s,left),Some("80%"));
++            return
++        }
++        assert!(location(&folder,"a/b").unwrap().file_name().unwrap()=="p-~612f62.vpc");
++        assert!(location(&folder,"foo\nbar").is_err());
++        assert!(command(s,"NEW","Default").is_err());
++        assert_eq!(location(&folder,"../a:b").unwrap().parent(),Some(folder.as_path()));
++        assert!(location(&folder,&"x".repeat(41)).is_err());
++        command(s,"NEW","Натив").unwrap();
++        change(s,right,Some(9));
++        autosave(s).unwrap();
++        let original=std::fs::read_to_string(location(&folder,"Натив").unwrap()).unwrap();
++        assert!(original.contains("right_stick_sensitivity=130%"));
++        command(s,"NEW","Ультра").unwrap();
++        change(s,right,Some(1));
++        autosave(s).unwrap();
++        assert_eq!(value(s,right),Some("50%"));
++        assert!(command(s,"DELETE","Ультра").is_err());
++        command(s,"LOAD","Натив").unwrap();
++        assert_eq!(value(s,right),Some("130%"));
++        assert_eq!(read_settings(&folder.join("selected.txt")).unwrap().unwrap(),"Натив");
++        let text=read_settings(&ini).unwrap().unwrap();
++        let mut pending=file::File::parse(&text);
++        pending.set("left_stick_sensitivity","90%",s.opts[left].def.page);
++        save(&ini,Some(&text),&pending.text()).unwrap();
++        assert!(read_live(s).unwrap());
++        assert_eq!(value(s,left),Some("90%"));
++        assert_eq!(value(s,right),Some("130%"));
++        assert!(!read_live(s).unwrap());
++        autosave(s).unwrap();
++        command(s,"NEW","Temp").unwrap();
++        command(s,"LOAD","Натив").unwrap();
++        command(s,"DELETE","Temp").unwrap();
++        assert!(std::fs::read_dir(base).unwrap().flatten().any(|e|e.file_name().to_string_lossy().starts_with("sync-delete-")));
++        autosave(s).unwrap();
++        assert!(std::fs::read_to_string(base.join("sync-request.txt")).unwrap().ends_with("\tSAVE\tНатив"));
++    }
 +    #[test]
 +    #[ignore="Uses disposable settings, preset and layout copies"]
 +    fn compare_and_select(){
@@ -4015,10 +4338,10 @@ index 0000000..f4cb80e
 +}
 diff --git a/crates/larp-hle/src/settings/menu/ru.rs b/crates/larp-hle/src/settings/menu/ru.rs
 new file mode 100644
-index 0000000..e6bdac4
+index 0000000..3dc3084
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/ru.rs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,249 @@
 +//! Russian display strings for Vodka F10. Shared setting descriptions adapted from
 +//! larpcity/larp v1.3.0, locales/ru.json (GPL-3.0-or-later).
 +
@@ -4067,6 +4390,7 @@ index 0000000..e6bdac4
 +pub(super) fn status(mut text: String) -> String {
 +    if text.is_empty() { return text; }
 +    for (en, ru) in [
++        ("Stick response inactive on this build. Your choices are saved.", "Отклик стиков в этой сборке сейчас недоступен. Настройки сохранены."),
 +        ("Needs the layer's upscaler (DLSS or FSR) on.", "Нужно включить масштабирование DLSS или FSR."),
 +        ("Paused while XeSS frame generation uses Intel XeLL.", "Приостановлено: генерация XeSS использует Intel XeLL."),
 +        ("Given to the driver at the title's next frame.", "Драйвер получит настройку со следующим кадром."),
@@ -4102,6 +4426,10 @@ index 0000000..e6bdac4
 +
 +pub(super) fn setting(key: &str) -> Option<(&'static str, &'static str)> {
 +    Some(match key {
++        "left_stick_sensitivity" => ("Чувствительность левого стика","Только для геймпада. Ниже 100% уменьшаются скорость движения и максимальный поворот руля."),
++        "right_stick_sensitivity" => ("Чувствительность правого стика","Только для геймпада. Ниже 100% камера поворачивается медленнее."),
++        "left_stick_curve" => ("Отклик левого стика","Авто — линейный отклик. Квадратичная кривая смягчает небольшие движения, сохраняя полный ход стика."),
++        "right_stick_curve" => ("Отклик правого стика","Авто — линейный отклик. Квадратичная кривая смягчает небольшие движения, сохраняя полный ход стика."),
 +        "neural_rendering" => ("Нейрорендеринг DLSS 5", "RTX 50 — NVIDIA NGX. RTX 20/30/40 — openNR, драйвер 610.88 или новее. Нужен активный DLSS, FSR или XeSS. Может снизить FPS и увеличить расход видеопамяти."),
 +        "neural_rendering_scale" => ("Разрешение модели DLSS 5", "Снижение масштаба уменьшает нагрузку и детализацию. Разрешение экрана остаётся прежним."),
 +        "resolution" => ("Разрешение", "Размер окна и буферов вывода. От него зависит внутреннее разрешение рендера."),
