@@ -161,6 +161,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             case "PRESET_ERROR":busy=false;error=english?PresetError(f[1]):f[1];if(dialog==0)notice=error;break;
             case "ROW":var entry=Setting.Read(f);entry.Localize(english);incoming.Add(entry);break;
             case "NR":nrStatus=f.Length>1?f[1]:"";break;
+            case "FG":if(f.Length==8)frameStatus=f;break;
             case "ADVISOR":if(f.Length==3){usage=f[1];diagnosis=f[2];}break;
             case "END":
                 bool firstSnapshot=pages[2].Count==0;
@@ -469,6 +470,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         if(prefs[5]!=0){
             Box(dc,267,580,578+AddedWidth,1,line);Symbol(dc,9,274,598,19,accent);
             if(Current!=null&&Current.Key=="pc_memory")Text(dc,Advisor.Read(diagnosis,english).Tip,303,584,538+AddedWidth,99,Math.Min(16,size),soft,false,TextAlignment.Left,true);
+            else if(Current!=null&&(Current.Key=="frame_generation"||Current.Key=="frame_generator"))DrawGenerationHelp(dc,Current);
             else if(Current!=null&&Current.Kind=="choice")ChoiceHelp(dc,Current,Math.Min(16,size));
             else Text(dc,Current==null?"":IsNeural(Current)?NeuralHelp(Current):Current.Help,303,584,538+AddedWidth,99,Math.Min(16,size),soft,false,TextAlignment.Left,true);
         }

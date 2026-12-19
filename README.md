@@ -1,12 +1,20 @@
-# Vodka Patch 0.7.7
+# Vodka Patch 0.8.1
 
-**[Скачать для Windows x64 · 18,7 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.7.7/Vodka-Patch-0.7.7.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.7.7) · [English](#installation)
+**[Скачать для Windows x64 · 19,9 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1) · [English](#installation)
 
-Неофициальное меню для **[VODKA 0.7.7](https://github.com/skuza-oss/vodka/releases/tag/v0.7.7)**. С этого выпуска номер патча совпадает с версией VODKA. Прежнее название этой сборки — Vodka Patch 2.5. Это проект сообщества, не связанный с командой VODKA.
+Неофициальное меню для **[VODKA 0.8.1](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1)**. Это проект сообщества, не связанный с командой VODKA.
+
+### Новое в 0.8.1
+
+В F10 добавлены лимит 120 FPS, резкость NVIDIA NIS и подсказка о фактической работе генерации кадров. График в подробном F9 охватывает 12 секунд. Сохранились поиск, переключение языка и перемещение F10 за шапку.
+
+[Сравнение с интерфейсом VODKA](COMPARISON.md) · [Что изменилось](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1)
+
+![Диагностика при ограничении FSR](previews/limited81.png)
 
 ### Установка
 
-1. Установите VODKA 0.7.7, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.7.7.
+1. Установите VODKA 0.8.1, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.8.1.
 2. Закройте игру и лаунчеры. Скачайте EXE выше. Файл без цифровой подписи. Контрольная сумма опубликована в выпуске.
 3. Запустите установщик, проверьте выбранные папки и нажмите **«Установить»**. Запускайте игру привычным способом.
 
@@ -14,11 +22,11 @@
 
 **F10** открывает настройки, **Ctrl+F** ищет параметры и привязки клавиш. Изменения автоматически сохраняются в выбранном общем профиле VODKA. Для экспериментов сначала выберите **«Сохранить как…»**. Во время игры переключайте профиль из F10. В Americas остаётся ручное сохранение. Некоторые настройки вступают в силу после перезапуска.
 
-**F9** переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. **F11** управляет предупреждениями. При переходе с 0.7.6 возможна разовая подготовка шейдеров и конвейеров. Сохраните имеющийся кэш.
+**F9** переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. **F11** управляет предупреждениями. При переходе с 0.7.7 возможна разовая подготовка шейдеров и конвейеров. Сохраните имеющийся кэш.
 
 ### Installation
 
-[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.7.7/Vodka-Patch-0.7.7.exe) for **VODKA v0.7.7 only**. Independent community release, formerly called Vodka Patch 2.5. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
+[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1.exe) for **VODKA v0.8.1 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
 
 Configure the stock launcher first, or build the matching runner in Americas Launcher. Close the game and launchers, verify the release checksum and run the installer. Select the matching installations and click **Установить** (Install). The installer is unsigned. It replaces the runner, adds a WPF helper and replaces the standalone VODKA launcher for shared profiles. Americas Launcher itself stays unchanged. Installation rollback is temporary. Keep your own copy of any settings you need to restore later.
 
@@ -26,14 +34,22 @@ The patch contains no game files, personal presets or proprietary runtime DLLs. 
 
 [Search](#search-and-edit) · [Presets](#presets) · [F9](#performance-overlay) · [All sections](#settings-gallery) · [Source and checks](#source-and-checks)
 
-The images below are UI renders with test data. Values are illustrative.
+The images below are UI renders with test data. Some unchanged features are illustrated with earlier builds.
 
+
+## New in 0.8.1
+
+The patch now pairs with VODKA 0.8.1. New options include the 120 FPS cap and NIS sharpening. The generation hint shows the observed rate, available backends and the automatic choice. Detailed F9 shows a 12-second graph.
+
+[Compare the layouts at 1440p](COMPARISON.md) · [Release notes](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1)
+
+![Generation status](previews/dlss81-en.png)
 
 ## Search and edit
 
 Press **Ctrl+F** or click the field in the header. Each result shows its original section and uses the same controls as the full settings page. Clearing the query restores the section, selection and scroll position. Closing F10 retains the query for the current game session.
 
-![F10 search results for DLSS with inline quality controls](previews/search.png)
+![F10 search results for DLSS with inline quality controls](previews/search81.png)
 
 | Find actions by assigned key | Search in Russian |
 | --- | --- |
@@ -69,7 +85,7 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 | Detailed view in Russian | Compact view, shader progress and memory warning |
 | --- | --- |
-| ![Detailed performance overlay](previews/performance.png) | ![Compact](previews/compact.png)<br><br>![Preparing shaders](previews/phase25-en.png)<br><br>![VRAM warning](previews/alert.png) |
+| ![Detailed performance overlay](previews/full.png) | ![Compact](previews/compact.png)<br><br>![Preparing shaders](previews/phase25-en.png)<br><br>![VRAM warning](previews/alert.png) |
 
 ### Cache and shader progress
 
@@ -81,9 +97,9 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 | Display and video memory | HDR |
 | --- | --- |
-| ![Display](previews/display.png) | ![HDR](previews/hdr.png) |
+| ![Display](previews/limit81.png) | ![HDR](previews/hdr.png) |
 | **Graphics** | **DLSS and frame generation** |
-| ![Graphics](previews/graphics.png) | ![Upscaling](previews/dlss.png) |
+| ![Graphics](previews/graphics.png) | ![Upscaling](previews/dlss81.png) |
 | **Lighting and shadows** | **World and vehicles** |
 | ![Lighting](previews/light.png) | ![World](previews/world.png) |
 | **Controls** | **Key bindings** |
@@ -95,9 +111,9 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 ## Source and checks
 
-The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.7.7](https://github.com/skuza-oss/vodka/tree/6a4f304a73eb96a7ba3504a956ec93f4d6527614). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
+The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.8.1](https://github.com/skuza-oss/vodka/tree/da4549a766325faecbd58d7c0b830b1614d2b44b). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
 
-Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.7.7.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.7.7/Vodka-Patch-0.7.7-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
+Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.8.1.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
 
 Testing covers simulated profile exchange, menu rendering, switching presets, clean installation, upgrade and rollback on isolated Windows fixtures. Live gameplay and performance across GPUs have not been independently verified for this release.
 

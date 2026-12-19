@@ -31,12 +31,18 @@ internal sealed partial class PerfPanel:FrameworkElement {
     int BannerHeight {get{return (ShowMeter?37:32)+(PhaseDetail==null?0:20)+(warning==null?0:20);}}
     string ProgressLabel(string text){
         switch(text){
+            case "Checking the shader cache":
             case "Checking shader cache...":return english?"Checking shader cache…":"Проверка кэша шейдеров…";
+            case "Loading shaders from the cache":
             case "Loading shaders from cache...":return english?"Loading shaders from cache":"Загрузка из кэша";
+            case "Compiling missing shaders":
             case "Compiling missing shaders...":return english?"Compiling missing shaders":"Компиляция недостающих шейдеров";
+            case "Compiling shaders":
             case "Compiling shaders...":return english?"Compiling shaders":"Компиляция шейдеров";
+            case "Preparing shaders":return english?"Preparing shaders":"Подготовка шейдеров";
             case "Building pipelines...":return english?"Building pipelines":"Сборка конвейеров";
             case "Preparing pipelines...":return english?"Preparing pipelines":"Подготовка конвейеров";
+            case "Finishing up":
             case "Finishing startup...":return english?"Finishing startup":"Завершение запуска";
             default:return text;
         }
@@ -221,13 +227,13 @@ internal sealed partial class PerfPanel:FrameworkElement {
         Metric(d,"Время кадра",ms,102);
         Metric(d,"1% low",Low("1% low"),125);
         Metric(d,"Рендер",res,148);
-        Metric(d,"Время кадра","последние кадры",191);
+        Metric(d,english?"Frame time":"Время кадра",english?"last 12 s":"последние 12 с",191);
         string graph=Get("graph");
         for(int i=0;i+1<graph.Length;i+=2){
             byte n;
             if(!byte.TryParse(graph.Substring(i,2),NumberStyles.HexNumber,ci,out n))continue;
             double dx=648.0/graph.Length,h=Math.Max(1,40.0*n/255);
-            d.DrawRectangle(orange,null,new Rect(17+i/2*dx,247-h,Math.Max(1,dx-1),h));
+            d.DrawRoundedRectangle(h>25?spike:orange,null,new Rect(17+i/2*dx,247-h,Math.Max(1,dx-1),h),1,1);
         }
         Metric(d,"0,1% low",Low("0.1% low"),269);
         Metric(d,"Самый долгий кадр",Word("longest",2)=="—"?"—":Word("longest",2)+" мс",292);
@@ -240,4 +246,5 @@ internal sealed partial class PerfPanel:FrameworkElement {
         Meter(d,"ОЗУ игры",ram,total>0?Value(Word("RAM"))/total:0,458);
         d.Pop();
     }
+    static readonly Brush spike=Ink(255,255,144,117);
 }

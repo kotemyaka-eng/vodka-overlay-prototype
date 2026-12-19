@@ -30,6 +30,9 @@ class PerfCheck {
         Check(p.Bounds(0,0,2560,1440)==new Rect(2190,12,358,574));
         Check(p.Bounds(-1080,-417,1080,1920)==new Rect(-370,-405,358,574));
         Render(p,"full");
+        string trace=new string('4',80)+"ff"+new string('5',80);
+        Check(p.Receive("F9\t3\t100"+sample+"\tgraph="+trace+"\tlimit=cpu/68/0/1")&&p.Height==574);
+        Render(p,"graph81");
         Check(Advisor.Read("gpu/97/res",false).Title=="Видеокарта");
         Check(Advisor.Read("cpu/68/1",true).Title=="CPU");
         Check(Advisor.Read("measure",false).Title=="Идёт замер");
@@ -70,6 +73,9 @@ class PerfCheck {
         string loading="\tbuild=87041/117623\tphase=Loading shaders from cache...\tmeter=1";
         string detail="\tdetail=Compiling missing shaders...";
         p=new PerfPanel{Preferences=prefs};
+        Check(p.Receive("F9\t0\t100\tbuild=0/0\tphase=Checking the shader cache\tmeter=0")&&!p.ShowMeter&&p.Phase=="Проверка кэша шейдеров…");
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Loading shaders from the cache\tmeter=1\tdetail=Compiling missing shaders")&&p.Phase=="Загрузка из кэша"&&p.PhaseDetail=="Компиляция недостающих шейдеров");
+        Check(p.Receive("F9\t0\t100"+progress+"\tphase=Finishing up\tmeter=1")&&p.Phase=="Завершение запуска");
         Check(p.Receive("F9\t0\t100"+checking)&&!p.ShowMeter&&p.Height==32&&p.Phase=="Проверка кэша шейдеров…");
         Render(p,"cache25");
         for(int mode=0;mode<=3;mode++){

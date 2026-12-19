@@ -15,19 +15,22 @@ internal sealed class Advisor {
         string n=en?value(1):value(1).Replace('.',',');
         switch(value(0)){
             case "gpu":return new Advisor(word("Видеокарта","GPU"),word("Загрузка ","Busy ")+n+"%",
+                value(2)=="upscale"?word("Включи масштабирование DLSS, FSR или XeSS.","Enable DLSS, FSR or XeSS upscaling."):
                 value(2)=="nr"?word("Попробуй отключить нейрорендеринг DLSS 5.","Try turning off DLSS 5 Neural Rendering."):
                 value(2)=="fg"?word("Попробуй включить генерацию кадров.","Try enabling frame generation."):
                 word("Попробуй снизить качество DLSS на ступень.","Try a lower upscaling mode or resolution."));
             case "cpu":return new Advisor(word("Процессор","CPU"),word("Загрузка GPU ","GPU busy ")+n+"%",
+                value(2)=="0"&&value(3)=="0"?word("Для генерации кадров сначала включи масштабирование.","Enable upscaling before frame generation."):
                 value(2)=="1"?word("Попробуй закрыть фоновые приложения.","Try closing background applications."):
                 word("Попробуй включить генерацию кадров.","Try enabling frame generation."));
             case "cap":return new Advisor(word("Лимит игры","Frame cap"),n+" FPS",
-                n=="60"?word("Игра достигла заданного лимита кадров.","The game has reached its frame cap."):
+                n=="120"?word("Игра достигла заданного лимита кадров.","The game has reached its frame cap."):
                 word("Лимит кадров можно поднять в F10.","Raise the frame cap in F10 if desired."));
             case "shaders":return new Advisor(word("Компиляция шейдеров","Compiling shaders"),
                 en?n+" left":"Осталось "+n,word("Дождись завершения компиляции.","Wait for shader compilation to finish."));
             case "vram":return new Advisor(word("Видеопамять","VRAM"),
                 n=="-"?word("Мало места","Under pressure"):en?n+" of "+value(2)+" GB":n+" из "+value(2).Replace('.',',')+" ГБ",
+                value(3)=="upscale"?word("Включи масштабирование, чтобы снизить расход видеопамяти.","Enable upscaling to reduce video memory use."):
                 value(3)=="nr"?word("Попробуй отключить нейрорендеринг DLSS 5.","Try turning off DLSS 5 Neural Rendering."):
                 value(3)=="rr"?word("Попробуй отключить реконструкцию лучей.","Try turning off Ray Reconstruction."):
                 word("Снизь детализацию текстур на один уровень.","Lower texture detail by one level."),true);

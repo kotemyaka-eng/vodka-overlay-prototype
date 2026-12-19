@@ -20,10 +20,7 @@ internal sealed partial class Patch {
             throw new InvalidDataException("В пакете не найден лаунчер VODKA.");
         }
     });
-    // Also permit the exact previously released 2.5 pair for this upstream tag.
-    const string PreviousLauncher="14ADA933265730963F2FD7D22A0D42EC81853D4644FDDDDF22F62CAC141EC9DB";
-    const string PreviousRunner="C32F32AE00EDEED07486EA253E9A477F889D093BD7CCE5FF0E9DDC108EE61251";
-    static bool KnownLauncher(string hash){return hash==LauncherHash||hash==PreviousLauncher||hash==customLauncherHash.Value;}
+    static bool KnownLauncher(string hash){return hash==LauncherHash||hash==customLauncherHash.Value;}
 
 
     sealed class ImportProfile {
@@ -66,7 +63,7 @@ internal sealed partial class Patch {
         var launch=settings.TryGetValue("launch",out raw)?raw as Dictionary<string,object>:null;
         var portable=launch==null?new Dictionary<string,object>():new Dictionary<string,object>(launch);
         foreach(var key in new[]{"mfgUnlocker","ultimateEdition","viceCityPack","gameLanguage","disableNativeMods",
-                                  "autoMinimize","gpuCrashDiagnostics"})portable.Remove(key);
+                                  "autoMinimize","autoRuntimes","gpuCrashDiagnostics"})portable.Remove(key);
         return portable;
     }
 

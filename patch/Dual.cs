@@ -7,8 +7,8 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 internal sealed partial class Patch {
-    const string OfficialHash="185F9C0A669D08FD0C0A15D0C1CEE5BC3661D1EEAE5AAADB870FB01C43A14185";
-    const string LauncherHash="3DE59787B161300828CF308D5CA8D303F17D043E82B8997819BE0642C9F873BA";
+    const string OfficialHash="F48D913F99A127C7F398F8F8F375A77FC6ED1D9192754C05B188052CDEFDA0A5";
+    const string LauncherHash="E19AB28E4C6035AEDC94E34177E5B3942F42FD02E014E3C7ADD87A5321C63D20";
     internal static bool MatchesRelease(string root,bool official){
         if(!Found(root,official))return false;
         try{
@@ -165,7 +165,7 @@ internal sealed partial class Patch {
                 var hash=Hash(Path.Combine(dest,"vodka.exe"));
                 string launcher=Path.Combine(dest,"vodka-launcher.exe");
                 string launcherHash=Hash(launcher);
-                if(!KnownLauncher(launcherHash)||(hash!=OfficialHash&&hash!=Hash(exe)&&!(launcherHash==PreviousLauncher&&hash==PreviousRunner)))
+                if(!KnownLauncher(launcherHash)||(hash!=OfficialHash&&hash!=Hash(exe)))
                     throw new IOException("Нужна оригинальная VODKA "+PatchVersion.Number+" для Windows. Другая сборка не изменена.");
                 tx.Add(launcher,Path.Combine(job,CustomLauncher),launcherHash);
                 if(String.IsNullOrEmpty(config)||!File.Exists(config))throw new IOException("Сначала открой VODKA, укажи игру и закрой лаунчер.");

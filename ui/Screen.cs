@@ -5,6 +5,26 @@ using System.Windows;
 using System.Windows.Media;
 
 internal sealed partial class SettingsPanel {
+    string[] frameStatus;
+    internal string GenerationLine(){
+        var v=frameStatus;
+        if(v==null)return L("Ожидание данных…","Waiting for data…");
+        return L("Сейчас: ","Now: ")+(v[1]==""?L("Выкл.","Off"):v[1])
+            +L("     Доступны: ","     Ready: ")+(v[2]==""?L("нет","none"):v[2])
+            +L("     Авто: ","     Auto: ")+(v[3]==""?"—":v[3]);
+    }
+    internal string GenerationTip(Setting r){
+        if(frameStatus!=null){
+            int pos=(r.Key=="frame_generation"?4:6)+(english?1:0);
+            if(frameStatus[pos]!="")return frameStatus[pos];
+        }
+        return r.Key=="frame_generation"?L("Отклик управления зависит от частоты кадров до генерации.","Input response depends on the frame rate before generation."):
+            L("Авто выбирает доступный генератор. Переход на XeSS и обратно требует перезапуска.","Auto picks an available generator. Switching to or from XeSS requires a restart.");
+    }
+    void DrawGenerationHelp(DrawingContext dc,Setting r){
+        Text(dc,GenerationLine(),303,592,538+AddedWidth,27,16,accent,true);
+        Text(dc,GenerationTip(r),303,619,538+AddedWidth,57,15,soft,false,TextAlignment.Left,true);
+    }
     string usage="-/-",diagnosis="measure";
     internal bool HdrLocked(Setting r){
         if(!r.Key.StartsWith("hdr_")||r.Kind!="slider")return false;

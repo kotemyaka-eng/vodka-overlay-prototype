@@ -97,12 +97,17 @@ internal sealed partial class PanelWindow {
         var channel=capture??pixels;
         Console.Out.Flush();channel.Write(scratch,0,bytes);channel.Flush();
     }
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    internal static int LogicalButtons(int physical,bool swapped){
+        return !swapped?physical:(physical&~6)|((physical&2)<<1)|((physical&4)>>1);
+    }
     // Called only for an open F10 on the foreground game window.
     void MouseInFrame(Position origin,Rect dest,FrameworkElement element){
         Position point;
         if(!GetCursorPos(out point))return;
         int now=0;
         for(int vk=1;vk<=6;vk++)if(vk!=3&&(GetAsyncKeyState(vk)&0x8000)!=0)now|=1<<vk;
+        now=LogicalButtons(now,GetSystemMetrics(23)!=0); // SM_SWAPBUTTON
         int down=now&~pressed;
         bool moved=pressed>=0&&(previous.X!=point.X||previous.Y!=point.Y);
         bool release=pressed>=0&&(pressed&2)!=0&&(now&2)==0;

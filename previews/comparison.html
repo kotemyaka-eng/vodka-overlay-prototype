@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>VODKA 0.8.1 · Comparing overlays at 1440p</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#161618;color:#FAF9F7;font-family:"Segoe UI",sans-serif;width:1656px;padding:32px}
+h1{font:600 32px Bahnschrift;margin:0}
+header,section,footer{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:20px}
+header span,footer{font-size:18px;color:#B9B8B8}
+section{gap:24px}
+article{width:784px}
+h2{font-size:24px;font-weight:600;margin:0 0 12px}
+h2 b{color:#FF922F;font-weight:600}
+.viewport{width:784px;height:441px;position:relative;overflow:hidden;border-radius:8px;background:linear-gradient(115deg,#202023,rgb(80 85 99));outline:1px solid rgb(255 255 255/.2)}
+.viewport:before,.viewport:after{content:'';position:absolute;inset:50% 0 auto;height:1px;background:rgb(255 255 255/.16)}
+.viewport:after{inset:0 auto 0 50%;height:auto;width:1px}
+img{position:absolute;z-index:1}
+.bar{margin:12px 0 24px;font:400 18px "Segoe UI";display:flex;justify-content:space-between}
+.bar b{font:600 20px Bahnschrift;color:#FECA78}
+footer{padding-top:16px;border-top:1px solid rgb(255 255 255/.2)}
+</style>
+<header><h1>F9 & F10　/　Screen coverage</h1><span>2560 × 1440　 ·　 100% in each menu　 ·　 Rendered test data</span></header>
+<section><article><h2>VODKA 0.8.1</h2></article><article><h2>Vodka Patch <b>0.8.1</b></h2></article></section>
+<div id="rows"></div>
+<footer>All views use the same screen scale. The rectangles measure panel bounds, including translucent areas. <span>Windows / 1440p</span></footer>
+<script>
+const data=[
+[['native-f10-fg',432,216,'F10 · Centered'],['match81',12,12,'F10 · Movable']],
+[['native-f9-compact',22,22,'F9 · Compact with graph'],['mini',1019,2,'F9 · Compact strip']],
+[['native-f9-full',22,22,'F9 · Detailed'],['full',2190,12,'F9 · Detailed']]];
+for(let pair of data){
+ const row=document.createElement('section');document.querySelector('#rows').append(row);
+ for(let [name,x,y,title] of pair){
+  const card=document.createElement('article');
+  card.innerHTML='<div class="viewport"><img alt="'+title+'" src="'+name+'.png"></div><div class="bar">'+title+' <b></b></div>';
+  const pic=card.querySelector('img');
+  function layout(){
+    const w=pic.naturalWidth,h=pic.naturalHeight;
+    pic.style.cssText='top:'+y/14.4+'%;left:'+x/25.6+'%;width:'+w/25.6+'%;height:'+h/14.4+'%';
+    card.querySelector('b').textContent=w+' × '+h+' px   /   '+(100*w*h/2560/1440).toFixed(2)+'%';
+  }
+  pic.onload=layout;if(pic.complete)layout();row.append(card);
+ }
+}
+</script></html>

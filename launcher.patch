@@ -1,5 +1,5 @@
 diff --git a/launcher/src-tauri/src/main.rs b/launcher/src-tauri/src/main.rs
-index ba7343f..0b69083 100644
+index dc2e0c4..a20a3c5 100644
 --- a/launcher/src-tauri/src/main.rs
 +++ b/launcher/src-tauri/src/main.rs
 @@ -13,6 +13,8 @@ mod pcsetup;
@@ -11,7 +11,7 @@ index ba7343f..0b69083 100644
  mod quick_play;
  mod runtimes;
  mod save_import;
-@@ -106,10 +108,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
+@@ -157,10 +159,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
      };
      let config_path = state.base.join("launcher-config.json");
      let first_run = first_run::no_config(&config_path);
@@ -27,7 +27,7 @@ index ba7343f..0b69083 100644
      Ok(Bootstrap {
          platform: platform::capabilities(&state.base, &config),
          first_run: first_run && notice.is_none(),
-@@ -289,7 +295,13 @@ fn save_config(
+@@ -356,7 +362,13 @@ fn save_config(
      config: Config,
  ) -> Reply<()> {
      let _lock = settings_write(&state.settings_io)?;
@@ -39,9 +39,9 @@ index ba7343f..0b69083 100644
 +        reply(sync.save_active(&config,&values))?;
 +    }
      memory.set_enabled(config.remember_window_state);
+     window_state::sync_windows_chrome(&app, &config.theme);
      Ok(())
- }
-@@ -305,9 +317,19 @@ fn edit_profile(
+@@ -373,9 +385,19 @@ fn edit_profile(
          return Err("profile-busy".into());
      }
      reply(platform::ready(&state.base))?;
@@ -61,7 +61,7 @@ index ba7343f..0b69083 100644
  #[tauri::command]
  fn export_profile(state: State<'_, Launcher>, config: Config, path: PathBuf) -> Reply<()> {
      let _settings = settings_write(&state.settings_io)?;
-@@ -323,7 +345,11 @@ fn load_settings(state: State<'_, Launcher>, data_dir: PathBuf) -> Reply<Values>
+@@ -397,7 +419,11 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
  #[tauri::command]
  fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
      let _lock = settings_write(&state.settings_io)?;
@@ -74,7 +74,7 @@ index ba7343f..0b69083 100644
  }
  
  #[tauri::command]
-@@ -348,10 +374,17 @@ fn save_bindings(
+@@ -422,10 +448,17 @@ fn save_bindings(
      bindings: bindings::Bindings,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -94,7 +94,7 @@ index ba7343f..0b69083 100644
  }
  
  #[tauri::command]
-@@ -363,10 +396,17 @@ fn reset_bindings(
+@@ -437,10 +470,17 @@ fn reset_bindings(
      expected: bindings::Source,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -114,7 +114,7 @@ index ba7343f..0b69083 100644
  }
  
  #[tauri::command]
-@@ -410,6 +450,9 @@ fn guarded_start(
+@@ -489,6 +529,9 @@ fn guarded_start(
          Some(config) => config,
          None => reply(Config::load(&state.base))?,
      };
@@ -124,20 +124,20 @@ index ba7343f..0b69083 100644
      start(config)
  }
  
-@@ -735,6 +778,7 @@ fn main() {
+@@ -1007,6 +1050,7 @@ fn main() {
              shortcut::create_desktop_shortcut,
              shortcut::remove_desktop_shortcut,
              edit_profile,
 +            poll_overlay_profiles,
              export_profile,
              load_settings,
-             save_settings,
+             load_vram_observed,
 diff --git a/launcher/src-tauri/src/overlay_profiles.rs b/launcher/src-tauri/src/overlay_profiles.rs
 new file mode 100644
-index 0000000..56492a5
+index 0000000..caafe46
 --- /dev/null
 +++ b/launcher/src-tauri/src/overlay_profiles.rs
-@@ -0,0 +1,699 @@
+@@ -0,0 +1,702 @@
 +//! Optional F10 companion. The launcher owns JSON and the runner owns its own
 +//! VPC changes. A request is published after VPC + INI + selected.txt commit.
 +//! Serialise launcher-side writes using Launcher::settings_io.
@@ -212,12 +212,9 @@ index 0000000..56492a5
 +}
 +
 +fn file_name(name: &str) -> Result<String> {
++    profiles::valid_name(name)?;
 +    ensure!(
-+        !name.is_empty()
-+            && name.trim() == name
-+            && name.chars().count() <= 40
-+            && !name.contains(char::is_control)
-+            && !name.eq_ignore_ascii_case(DEFAULT),
++        name.trim() == name && !name.eq_ignore_ascii_case(DEFAULT),
 +        "profile-name"
 +    );
 +    let folded = name.to_lowercase();
@@ -664,6 +661,8 @@ index 0000000..56492a5
 +        next.launch.vsync = false;
 +        cfg.profiles.insert("Ультра".into(), next);
 +        cfg.launch.ultimate_edition = true;
++        cfg.launch.auto_runtimes = false;
++        cfg.launch.ultrawide = true;
 +        cfg.save(base).unwrap();
 +        let path = settings::path(&cfg.paths.data_dir);
 +        put(&path, "[picture]\nright_stick_sensitivity = 50%\n");
@@ -682,6 +681,9 @@ index 0000000..56492a5
 +        assert_eq!(cfg.active_profile, "Ультра");
 +        assert!(!cfg.launch.vsync);
 +        assert!(cfg.launch.ultimate_edition);
++        assert!(!cfg.launch.auto_runtimes);
++        assert!(cfg.profiles["Натив"].launch.ultrawide);
++        assert!(!cfg.launch.ultrawide);
 +        assert_eq!(
 +            cfg.profiles["Натив"].settings["right_stick_sensitivity"],
 +            "130%"
@@ -767,6 +769,7 @@ index 0000000..56492a5
 +        assert_eq!(fs::read_to_string(collision).unwrap(), "unknown payload");
 +        assert_eq!(b.selected().unwrap(), "Натив");
 +        assert!(file_name("Default").is_err());
++        assert!(file_name("\u{200B}\u{2800}").is_err());
 +        assert!(file_name("abc\tdef").is_err());
 +        assert!(file_name(&"😀".repeat(40)).is_err());
 +    }
@@ -782,7 +785,7 @@ index 0000000..56492a5
 +                .canonicalize()
 +                .unwrap()
 +        );
-+        assert!(base.components().any(|c| c.as_os_str() == "qa25"));
++        assert!(base.components().any(|c| matches!(c.as_os_str().to_str(), Some("qa25" | "qa"))));
 +        let src = base.join("VodkaPC");
 +        let folder = tempfile::tempdir().unwrap();
 +        let (b, mut cfg) = setup(folder.path());
@@ -838,10 +841,10 @@ index 0000000..56492a5
 +    }
 +}
 diff --git a/launcher/src-tauri/src/process/environment.rs b/launcher/src-tauri/src/process/environment.rs
-index 3df6303..450a230 100644
+index 742f520..1bb0d2f 100644
 --- a/launcher/src-tauri/src/process/environment.rs
 +++ b/launcher/src-tauri/src/process/environment.rs
-@@ -165,6 +165,12 @@ pub(super) fn build(
+@@ -231,6 +231,12 @@ fn build_for_adapter(
          .stdout(Stdio::piped())
          .stderr(Stdio::piped());
      child.env("LARP_LOG", "info").env("NO_COLOR", "1");
@@ -855,10 +858,10 @@ index 3df6303..450a230 100644
          return Ok(child);
      }
 diff --git a/launcher/src-tauri/src/process/runner.rs b/launcher/src-tauri/src/process/runner.rs
-index 62f5d8e..587513d 100644
+index 36b06eb..8feee94 100644
 --- a/launcher/src-tauri/src/process/runner.rs
 +++ b/launcher/src-tauri/src/process/runner.rs
-@@ -128,7 +128,10 @@ impl Runner {
+@@ -145,7 +145,10 @@ impl Runner {
          self.check_cancelled()?;
          if kind == Kind::Play {
              let changes = ctx.settings_changes(&config, changes);
@@ -868,20 +871,47 @@ index 62f5d8e..587513d 100644
 +                sync.save_active(&config,&values)?;
 +            }
          }
-         let logs = base.join("logs");
-         fs::create_dir_all(&logs)?;
+         let log = open_launcher_log(&base.join("logs"))?;
+         let mut output = Output {
+diff --git a/launcher/src-tauri/src/process/tests_launch.rs b/launcher/src-tauri/src/process/tests_launch.rs
+index 1fa3aed..fdf778c 100644
+--- a/launcher/src-tauri/src/process/tests_launch.rs
++++ b/launcher/src-tauri/src/process/tests_launch.rs
+@@ -30,7 +30,8 @@ fn playtest_migrates_legacy_launch_settings_like_gui_without_saving() {
+         let temp = tempfile::tempdir().unwrap();
+         let root = temp.path();
+         let mut cfg = shader_config(root);
+-        fs::write(&cfg.paths.larp_exe, b"fixture").unwrap();
++        // A release only migrates legacy names to a sibling with a matching stamp.
++        fs::write(&cfg.paths.larp_exe, format!("MZ\0VODKA-BUILD-ID:{};", env!("VODKA_BUILD_ID"))).unwrap();
+         cfg.paths.larp_exe = root.join("larp.exe");
+         cfg.launch.rt = "off".into();
+         cfg.launch.subrender_workers = workers;
+diff --git a/launcher/src-tauri/src/profiles.rs b/launcher/src-tauri/src/profiles.rs
+index f8fa086..2c5218f 100644
+--- a/launcher/src-tauri/src/profiles.rs
++++ b/launcher/src-tauri/src/profiles.rs
+@@ -277,7 +277,7 @@ fn has_visible_name(name: &str) -> bool {
+     VISIBLE.is_match(name)
+ }
+ 
+-fn valid_name(name: &str) -> Result<()> {
++pub(crate) fn valid_name(name: &str) -> Result<()> {
+     ensure!(
+         has_visible_name(name) && name.chars().count() <= 40 && !name.contains(char::is_control),
+         "profile-name"
 diff --git a/launcher/src/main.ts b/launcher/src/main.ts
-index 83bfd16..378de7d 100644
+index 933180e..ee37646 100644
 --- a/launcher/src/main.ts
 +++ b/launcher/src/main.ts
-@@ -76,10 +76,13 @@ import {
+@@ -83,11 +83,13 @@ import {
    updateSystemBadge,
    updateTopbarLiveChip,
  } from './shell'
 -import { editProfile, profileEditBlocked, showProfileEditor } from './profiles'
 +import { editProfile, profileEditBlocked, refreshProfileControls, showProfileEditor } from './profiles'
  import { state } from './state'
-+import { clearTrimUndo } from './vram-fit'
+ import { createRuntimeAuto } from './runtime-auto'
  import {
    type Bootstrap,
 +  type Config,
@@ -889,9 +919,9 @@ index 83bfd16..378de7d 100644
    type Hardware,
    type LaunchOptions,
    type LogFilter,
-@@ -98,6 +101,47 @@ import './theme.css'
- import './style.css'
- import './shell.css'
+@@ -109,6 +111,48 @@ import './redesign.css'
+ import './brand-dawn.css'
+ import { showRow, stepRow } from './pages/settings/selector'
  
 +// Read the backend's committed profile generation independently of the visible tab.
 +// Background WebView timers can be throttled, so also poll on focus and after Play.
@@ -917,7 +947,8 @@ index 83bfd16..378de7d 100644
 +      state.values = values
 +      state.settingsLoaded = true
 +    }
-+    clearTrimUndo()
++    state.runtimeAuto?.changed()
++    clearTrimUndo(true)
 +    if (state.tab === 'Play' || state.tab === 'Settings') {
 +      if (switched) renderPane()
 +      else {
@@ -937,33 +968,33 @@ index 83bfd16..378de7d 100644
  function wireEvents(): void {
    app.addEventListener('click', async event => {
      const target = event.target as HTMLElement
-@@ -586,7 +630,11 @@ async function detectHardware(): Promise<void> {
-   }
+@@ -642,7 +686,11 @@ async function detectHardware(): Promise<void> {
  }
  
+ state.runtimeAuto = createRuntimeAuto()
 -void main().catch(error => {
 +void main().then(() => {
 +  if (state.boot.platform?.importPath) return
 +  window.setInterval(pollOverlayProfiles, 1000)
 +  window.addEventListener('focus', pollOverlayProfiles)
 +}).catch(error => {
-   if (!el('notice')) mountShell()
-   setNotice(error, true)
- })
+   if (el('notice')) setNotice(error, true)
+   else {
+     // Bootstrap can fail before the config needed by mountShell exists.
 diff --git a/launcher/src/profiles.ts b/launcher/src/profiles.ts
-index 1a28838..78d3308 100644
+index 9bef2fb..ee9103c 100644
 --- a/launcher/src/profiles.ts
 +++ b/launcher/src/profiles.ts
 @@ -8,6 +8,7 @@ import { t } from './i18n'
- import { flushPendingWrites } from './pages/settings'
- import { el, isBusyProcess, tx } from './render'
+ import { flushPendingWrites } from './flush'
+ import { el, profileEditBlocked, tx } from './render'
  import { state } from './state'
 +import { refreshBindings } from './pages/keybinds'
  import type { Config, Values } from './types'
  import { esc } from './ui'
  import { views } from './views'
-@@ -115,6 +116,7 @@ async function editProfile(action: ProfileOperation): Promise<void> {
-     clearTrimUndo()
+@@ -153,6 +154,7 @@ async function editProfile(action: ProfileOperation): Promise<void> {
+     clearTrimUndo(true)
      setNotice()
      views.renderPane()
 +    if (typeof refreshBindings === 'function') void refreshBindings()

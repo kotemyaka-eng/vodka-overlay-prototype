@@ -1,0 +1,13 @@
+[package]
+name = "native-view"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "native-view"
+path = "main.rs"
+
+[dependencies]
+larp-overlay = { path = "../../baseline/crates/larp-overlay" }
+png = "=0.18.1"

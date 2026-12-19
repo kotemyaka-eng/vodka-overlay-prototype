@@ -62,7 +62,8 @@ internal sealed partial class SettingsPanel {
             case "upscaler":return "апскейл dlss длсс дилсс";
             case "upscaler_mode":return "dlss dlaa натив режим качества quality mode";
             case "neural_rendering":return "длсс дилсс";
-            case "frame_rate":return "фпс лимит fps cap";
+            case "frame_rate":return "фпс лимит fps cap 120 fps 120 фпс";
+            case "upscaler_sharpener":return "фильтр резкости nis нвидиа нис nvidia image scaling sharpener";
             case "perf_alerts":return "фпс f11";
             case "desired_fps":return "фпс";
             case "panel_scale":return "размер панели f9 счетчик fps фпс";

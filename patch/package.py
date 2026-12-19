@@ -27,22 +27,34 @@ patched=[
     Path('crates/larp-gpu/src/lib.rs'),
     Path('crates/larp-gpu/src/overlay.rs'),
     Path('crates/larp-gpu/src/overlay/advisor.rs'),
+    Path('crates/larp-gpu/src/overlay/copy.rs'),
     Path('crates/larp-gpu/src/overlay/perf.rs'),
+    Path('crates/larp-gpu/src/overlay/places.rs'),
     Path('crates/larp-gpu/src/pipeline/make.rs'),
-    Path('crates/larp-gpu/src/planes.rs'),
     Path('crates/larp-hle/src/modules/gameinput.rs'),
     Path('crates/larp-hle/src/modules/gameinput/mnk.rs'),
+    Path('crates/larp-hle/src/native_actions.rs'),
     Path('crates/larp-hle/src/settings.rs'),
     Path('crates/larp-hle/src/settings/menu.rs'),
+    Path('crates/larp-hle/src/settings/menu/change.rs'),
+    Path('crates/larp-hle/src/settings/menu/controls.rs'),
+    Path('crates/larp-hle/src/settings/menu/framegen.rs'),
+    Path('crates/larp-hle/src/settings/menu/input.rs'),
 ]
 for rel in patched:
     for folder,source in (('base',root.parent/'baseline'),('modern',src)):
         dst=payload/folder/rel
         dst.parent.mkdir(exist_ok=True,parents=True)
         shutil.copyfile(source/rel,dst)
-extra=[Path('crates/larp-hle/src/settings/menu')/n for n in ('modern.rs','ru.rs','presets.rs')]
-extra.append(Path('crates/larp-hle/src/settings/experiments.rs'))
-extra.extend(Path('crates/larp-gpu/src')/n for n in ('desktop.rs','host/exclusive.rs'))
+extra=[
+    Path('crates/larp-gpu/src/desktop.rs'),
+    Path('crates/larp-gpu/src/host/exclusive.rs'),
+    Path('crates/larp-gpu/src/overlay/pc.rs'),
+    Path('crates/larp-hle/src/settings/experiments.rs'),
+    Path('crates/larp-hle/src/settings/menu/modern.rs'),
+    Path('crates/larp-hle/src/settings/menu/presets.rs'),
+    Path('crates/larp-hle/src/settings/menu/ru.rs'),
+]
 for sub in extra:
     (payload/'modern'/sub).parent.mkdir(exist_ok=True,parents=True)
     shutil.copyfile(src/sub,payload/'modern'/sub)
@@ -50,6 +62,8 @@ shutil.copyfile(src/'target/release/vodka.exe',payload/'vodka.exe')
 shutil.copyfile(src/'profile.ini',payload/'profile.ini')
 shutil.copyfile(src/'LICENSE',payload/'LICENSE')
 shutil.copyfile(root.parent/'LICENSE-Lucide',payload/'LICENSE-Lucide')
+for notice in (root.parent/'licenses').glob('*.txt'):
+    shutil.copyfile(notice,payload/notice.name)
 entries={}
 for folder in ('apps','crates','shaders','third-party','.cargo'):
     for file in (src/folder).rglob('*'):

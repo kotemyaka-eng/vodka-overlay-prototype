@@ -16,6 +16,8 @@ class PanelCheck {
         using(var fileStream=File.Create(file))encoder.Save(fileStream);
     }
     [STAThread] static void Main(){
+        Require(PanelWindow.LogicalButtons(2,false)==2&&PanelWindow.LogicalButtons(4,true)==2&&PanelWindow.LogicalButtons(34,true)==36,"primary mouse button in fullscreen");
+        Check81();
         Check25();
         Check24();
         Check23();
@@ -68,6 +70,53 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(0);Require(p.height==652,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
         var restored=new SettingsPanel(file);Require(restored.height==652&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check81(){
+        var ini=Path.GetFullPath("sample/test81-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(ini);
+        p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var line in File.ReadAllLines("sample/menu81.tsv"))p.Receive(line);
+        p.Receive("PRESETS\tNative\tNative\tPerformance");p.Receive("SYNC\t1");p.Receive("SHOW");
+        p.Go(2);
+        Require(p.List.Count(r=>r.Key=="frame_generation")==1,"one generator multiplier row");
+        p.SetQuery("NIS");
+        Require(p.Current.Key=="upscaler_sharpener"&&p.Current.Values.Last()=="NIS","NIS found");
+        p.SetIndex(3);Require(sent.Last()=="SET g11 3","NIS action");
+        p.ActionKey(32);p.Go(0);
+        while(p.Current.Key!="frame_rate"&&p.Current!=p.List.Last())p.ActionKey(2);
+        Require(p.Current.Key=="frame_rate"&&p.Current.Values.Last()=="120","120 FPS option");
+        p.SetIndex(5);Require(sent.Last()=="SET g7 5","120 FPS action");
+        Render(p,"sample/limit81.png");
+        p.Go(2);p.SetIndex(3);
+        foreach(var row in p.List){
+            if(row.Key=="upscaler")row.At=2;
+            if(row.Key=="upscaler_mode")row.At=1;
+            if(row.Key=="frame_generator")row.At=1;
+        }
+        p.Receive("FG\tDLSS 3×\tDLSS, FSR\tDLSS\t\t\t\t");
+        Require(p.GenerationLine().Contains("DLSS 3×")&&p.GenerationLine().Contains("DLSS, FSR"),"actual running rate and ready list");
+        Render(p,"sample/dlss81.png");
+        p.SetMenuLanguage(true);Render(p,"sample/dlss81-en.png");
+        var bounds=p.GameBounds(0,0,2560,1440);
+        Require(bounds.Width==1407&&bounds.Height==1016,"F10 at 1440p 100%");
+        var scaled=new RenderTargetBitmap(1407,1016,96,96,PixelFormats.Pbgra32);
+        var scene=new DrawingVisual();
+        using(var dc=scene.RenderOpen()){dc.DrawRectangle(new VisualBrush(p),null,new Rect(0,0,1407,1016));}
+        scaled.Render(scene);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(scaled));
+        using(var fileStream=File.Create("sample/match81.png"))encoder.Save(fileStream);
+        p.SetMenuLanguage(false);
+        p.List.First(r=>r.Key=="frame_generator").At=2;
+        p.Receive("FG\tFSR 2×\tDLSS, FSR\tDLSS\tМаксимум 2× для FSR. Для 3× выбери DLSS.\tFSR supports up to 2x.\t\t");
+        Require(p.GenerationLine().Contains("FSR 2×")&&p.GenerationTip(p.Current).Contains("Максимум"),"real FSR 2x despite 3x requested");
+        Render(p,"sample/limited81.png");
+        p.ActionKey(2);p.Receive("FG\t\t\t\t\t\tНужен перезапуск.\tRestart required.");
+        Require(p.GenerationTip(p.Current)=="Нужен перезапуск."&&p.GenerationLine().Contains("Выкл."),"generator stopped");
+        p.SetMenuLanguage(true);
+        Require(p.GenerationTip(p.Current)=="Restart required.","generator language change");
+        p.SetQuery("Shift");Require(p.List.Any(r=>r.Id=="c14"),"keyboard after upstream menu split");
+        p.SetQuery("NIS");Render(p,"sample/search81.png");
+        File.Delete(ini);
     }
     static void Check25(){
         var ini=Path.GetFullPath("sample/test25-"+Guid.NewGuid().ToString("N")+".ini");

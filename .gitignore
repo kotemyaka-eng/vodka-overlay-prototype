@@ -8,3 +8,4 @@
 /ui/sample/*.png
 /ui/sample/*.ini
 /ui/sample/*.position
+/examples/nativeview/target/

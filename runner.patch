@@ -1,16 +1,16 @@
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 2c39ee0..327c9fa 100644
+index 4651ce1..1c65449 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
-@@ -275,6 +275,8 @@ enum Console {
+@@ -290,6 +290,8 @@ enum Console {
  fn main() -> Result<()> {
      #[cfg(windows)]
      tune_allocator();
 +    #[cfg(windows)]
 +    larp_hle::settings::experiments::startup();
+     larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
      larp_core::logging::init();
      struct LogFlushGuard;
-     impl Drop for LogFlushGuard {
 diff --git a/crates/larp-game/src/prompts.rs b/crates/larp-game/src/prompts.rs
 index 7d9a1b1..8319a88 100644
 --- a/crates/larp-game/src/prompts.rs
@@ -319,174 +319,204 @@ index f9f74a2..5a67d04 100644
          assert_eq!(
 diff --git a/crates/larp-gpu/src/desktop.rs b/crates/larp-gpu/src/desktop.rs
 new file mode 100644
-index 0000000..8bc6889
+index 0000000..0a6fc75
 --- /dev/null
 +++ b/crates/larp-gpu/src/desktop.rs
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,192 @@
 +//! Small, bounded UI surfaces from the bundled helper. The helper supplies
 +//! premultiplied BGRA, the same alpha convention as the existing HUD.
-+use std::io::{self,BufRead};
-+use std::sync::{Mutex,atomic::{AtomicBool, Ordering}};
-+use windows::Win32::Graphics::{Direct3D12::*,Dxgi::Common::*};
-+use crate::host::{Host,transition};
++use crate::host::Host;
++use crate::overlay::DesktopSurface as Surface;
++use std::io::{self, BufRead};
++use std::sync::{
++    Mutex,
++    atomic::{AtomicBool, Ordering},
++};
 +
-+struct Image {
-+    w:u32,h:u32,rect:[u32;4],client:[u32;2],pixels:Vec<u8>
++pub(crate) struct Image {
++    pub w: u32,
++    pub h: u32,
++    pub rect: [u32; 4],
++    pub client: [u32; 2],
++    pub pixels: Vec<u8>,
 +}
-+struct Surface {rect:[u32;4],client:[u32;2],texture:ID3D12Resource}
 +#[derive(Default)]
-+struct Layer {pending:Option<Image>,cached:Option<Surface>,received:Option<std::time::Instant>}
-+static LAYERS:[Mutex<Layer>;2]=[const {Mutex::new(Layer{pending:None,cached:None,received:None})};2];
-+fn fresh(at:Option<std::time::Instant>)->bool {
-+    at.is_some_and(|t|t.elapsed()<std::time::Duration::from_secs(2))
++struct Layer {
++    pending: Option<Image>,
++    cached: Option<Surface>,
++    received: Option<std::time::Instant>,
++}
++static LAYERS: [Mutex<Layer>; 2] = [const {
++    Mutex::new(Layer {
++        pending: None,
++        cached: None,
++        received: None,
++    })
++}; 2];
++fn fresh(at: Option<std::time::Instant>) -> bool {
++    at.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2))
 +}
 +#[test]
-+fn embedded_hud_requires_current_pixels_for_native_fallback(){
-+    let now=std::time::Instant::now();
++fn embedded_hud_requires_current_pixels_for_native_fallback() {
++    let now = std::time::Instant::now();
 +    assert!(!fresh(None));
 +    assert!(fresh(Some(now)));
-+    assert!(!fresh(Some(now-std::time::Duration::from_secs(3))));
++    assert!(!fresh(Some(now - std::time::Duration::from_secs(3))));
 +}
-+pub(crate) fn hud_current()->bool{
-+    VISIBLE[0].load(Ordering::Acquire)&&fresh(LAYERS[0].lock().unwrap_or_else(|e|e.into_inner()).received)
++static VISIBLE: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
++static MENU_DRAWN: AtomicBool = AtomicBool::new(false);
++pub fn drawn() -> bool {
++    MENU_DRAWN.load(Ordering::Acquire)
 +}
-+static VISIBLE:[AtomicBool;2]=[const {AtomicBool::new(false)};2];
-+static MENU_DRAWN:AtomicBool=AtomicBool::new(false);
-+pub fn drawn()->bool{MENU_DRAWN.load(Ordering::Acquire)}
-+pub fn clear(menu:bool){
-+    let i=menu as usize;
-+    let mut layer=LAYERS[i].lock().unwrap_or_else(|e|e.into_inner());
-+    *layer=Layer::default();
-+    VISIBLE[i].store(false,Ordering::Release);
-+    if menu {MENU_DRAWN.store(false,Ordering::Release);}
++pub fn clear(menu: bool) {
++    let i = menu as usize;
++    let mut layer = LAYERS[i].lock().unwrap_or_else(|e| e.into_inner());
++    *layer = Layer::default();
++    VISIBLE[i].store(false, Ordering::Release);
++    if menu {
++        MENU_DRAWN.store(false, Ordering::Release);
++    }
 +}
-+pub(crate) fn clear_all(){clear(true);clear(false)}
-+pub(crate) fn shown()->bool{
-+    crate::exclusive::active() && VISIBLE.iter().any(|v|v.load(Ordering::Acquire))
++pub(crate) fn clear_all() {
++    clear(true);
++    clear(false)
++}
++pub(crate) fn shown() -> bool {
++    crate::exclusive::active() && VISIBLE.iter().any(|v| v.load(Ordering::Acquire))
 +}
 +
-+pub fn read(mut input:impl BufRead,menu:bool,mut command:impl FnMut(String)->bool) {
-+    let result=read_stream(&mut input,menu,&mut command);
++pub fn read(mut input: impl BufRead, menu: bool, mut command: impl FnMut(String) -> bool) {
++    let result = read_stream(&mut input, menu, &mut command);
 +    clear(menu);
-+    if let Err(e)=result {tracing::warn!(%e,"F9/F10 surface stream stopped");}
++    if let Err(e) = result {
++        tracing::warn!(%e,"F9/F10 surface stream stopped");
++    }
 +}
-+fn read_stream(input:&mut impl BufRead,menu:bool,command:&mut impl FnMut(String)->bool)->io::Result<()>{
-+    let i=menu as usize;
++fn read_stream(
++    input: &mut impl BufRead,
++    menu: bool,
++    command: &mut impl FnMut(String) -> bool,
++) -> io::Result<()> {
++    let i = menu as usize;
 +    loop {
-+        let mut line=String::new();
-+        if input.read_line(&mut line)?==0{return Ok(())}
-+        let line=line.trim_end_matches(['\n','\r']);
-+        if line=="CLEAR" {clear(menu);continue}
-+        let Some(args)=line.strip_prefix("PIXELS ") else {
-+            if !command(line.to_owned()){return Ok(())}
++        let mut line = String::new();
++        if input.read_line(&mut line)? == 0 {
++            return Ok(());
++        }
++        let line = line.trim_end_matches(['\n', '\r']);
++        if line == "CLEAR" {
++            clear(menu);
++            continue;
++        }
++        let Some(args) = line.strip_prefix("PIXELS ") else {
++            if !command(line.to_owned()) {
++                return Ok(());
++            }
 +            continue;
 +        };
-+        let image=decode(args,input)?;
++        let image = decode(args, input)?;
 +        if crate::exclusive::active() {
-+            let mut slot=LAYERS[i].lock().unwrap_or_else(|e|e.into_inner());
++            let mut slot = LAYERS[i].lock().unwrap_or_else(|e| e.into_inner());
 +            if !menu && slot.received.is_none() {
 +                tracing::info!(rect=?image.rect,client=?image.client,"F9: first in-frame image received");
 +            }
-+            slot.received=Some(std::time::Instant::now());
-+            slot.pending=Some(image);
-+            VISIBLE[i].store(true,Ordering::Release);
++            slot.received = Some(std::time::Instant::now());
++            slot.pending = Some(image);
++            VISIBLE[i].store(true, Ordering::Release);
 +        }
 +    }
 +}
-+fn decode(line:&str,input:&mut impl io::Read)->io::Result<Image>{
-+    let values=line.split_ascii_whitespace().map(str::parse::<u32>).collect::<Result<Vec<_>,_>>()
-+        .map_err(|_|io::Error::other("invalid UI dimensions"))?;
-+    let [w,h,x,y,dw,dh,cw,ch]=values[..] else {return Err(io::Error::other("invalid UI header"))};
-+    // Keep the 4 MiB allocation bound for the wider 1050-pixel F10 panel.
-+    if w==0||h==0||w>1050||h>1024||w*h>1024*1024||dw==0||dh==0||cw>32768||ch>32768||
-+        x.saturating_add(dw)>cw||y.saturating_add(dh)>ch{return Err(io::Error::other("invalid UI bounds"))}
-+    let mut pixels=vec![0u8;(w*h*4) as usize];
-+    input.read_exact(&mut pixels)?;
-+    Ok(Image{w,h,rect:[x,y,dw,dh],client:[cw,ch],pixels})
-+}
-+fn upload(host:&Host,list:&ID3D12GraphicsCommandList,p:Image,keep:&mut Vec<ID3D12Resource>)->Option<Surface>{
-+    let pitch=(p.w*4).next_multiple_of(256);
-+    let (buffer,data)=host.upload_buffer(crate::hostmem::Pool::Upload,u64::from(pitch*p.h))?;
-+    let format=DXGI_FORMAT_B8G8R8A8_UNORM;
-+    let desc=D3D12_RESOURCE_DESC{
-+        Dimension:D3D12_RESOURCE_DIMENSION_TEXTURE2D,Width:p.w.into(),Height:p.h,DepthOrArraySize:1,
-+        MipLevels:1,Format:format,SampleDesc:DXGI_SAMPLE_DESC{Count:1,Quality:0},..Default::default()
++fn decode(line: &str, input: &mut impl io::Read) -> io::Result<Image> {
++    let values = line
++        .split_ascii_whitespace()
++        .map(str::parse::<u32>)
++        .collect::<Result<Vec<_>, _>>()
++        .map_err(|_| io::Error::other("invalid UI dimensions"))?;
++    let [w, h, x, y, dw, dh, cw, ch] = values[..] else {
++        return Err(io::Error::other("invalid UI header"));
 +    };
-+    let heap=D3D12_HEAP_PROPERTIES{Type:D3D12_HEAP_TYPE_DEFAULT,..Default::default()};
-+    let mut made:Option<ID3D12Resource>=None;
-+    // SAFETY: validated extents, padded upload rows, borrowed resource locations.
-+    // The parent list keeps both resources alive until its GPU fence completes.
-+    unsafe{
-+        host.device.CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COPY_DEST,None,&mut made).ok()?;
-+        let texture=made?;
-+        for (row,line) in p.pixels.chunks_exact((p.w*4) as usize).enumerate(){
-+            std::ptr::copy_nonoverlapping(line.as_ptr(),data.add(row*pitch as usize),line.len());
-+        }
-+        let from=D3D12_TEXTURE_COPY_LOCATION{
-+            pResource:std::mem::transmute_copy(&buffer),Type:D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-+            Anonymous:D3D12_TEXTURE_COPY_LOCATION_0{PlacedFootprint:D3D12_PLACED_SUBRESOURCE_FOOTPRINT{
-+                Offset:0,Footprint:D3D12_SUBRESOURCE_FOOTPRINT{Format:format,Width:p.w,Height:p.h,Depth:1,RowPitch:pitch}}}
-+        };
-+        let to=D3D12_TEXTURE_COPY_LOCATION{
-+            pResource:std::mem::transmute_copy(&texture),Type:D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-+            Anonymous:D3D12_TEXTURE_COPY_LOCATION_0{SubresourceIndex:0}
-+        };
-+        list.CopyTextureRegion(&to,0,0,0,&from,None);
-+        list.ResourceBarrier(&[transition(&texture,D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)]);
-+        keep.push(buffer);
-+        Some(Surface{texture,rect:p.rect,client:p.client})
++    // Keep the 4 MiB allocation bound for the wider 1050-pixel F10 panel.
++    if w == 0
++        || h == 0
++        || w > 1050
++        || h > 1024
++        || w * h > 1024 * 1024
++        || dw == 0
++        || dh == 0
++        || cw > 32768
++        || ch > 32768
++        || x.saturating_add(dw) > cw
++        || y.saturating_add(dh) > ch
++    {
++        return Err(io::Error::other("invalid UI bounds"));
 +    }
++    let mut pixels = vec![0u8; (w * h * 4) as usize];
++    input.read_exact(&mut pixels)?;
++    Ok(Image {
++        w,
++        h,
++        rect: [x, y, dw, dh],
++        client: [cw, ch],
++        pixels,
++    })
 +}
-+pub(crate) fn record(host:&Host,list:&ID3D12GraphicsCommandList,back:&ID3D12Resource,
-+    format:DXGI_FORMAT,size:[u32;2],keep:&mut Vec<ID3D12Resource>){
-+    if !shown(){return}
-+    let copy=D3D12_RESOURCE_STATE_COPY_DEST;
-+    let render=D3D12_RESOURCE_STATE_RENDER_TARGET;
-+    // SAFETY: overlay::record provides a COPY_DEST back buffer and expects it back in that state.
-+    unsafe {list.ResourceBarrier(&[transition(back,copy,render)])};
-+    for (i,lock) in LAYERS.iter().enumerate(){
-+        let mut layer=lock.lock().unwrap_or_else(|e|e.into_inner());
-+        if i==0 && !fresh(layer.received){continue}
-+        if let Some(img)=layer.pending.take() {
-+            layer.cached=upload(host,list,img,keep);
-+            if layer.cached.is_none(){crate::exclusive::abort();continue}
-+        }
-+        if let Some(s)=&layer.cached {
-+            let [x,y,w,h]=s.rect;
-+            let [cw,ch]=s.client;
-+            let origin=[x*size[0]/cw,y*size[1]/ch];
-+            let extent=[(w*size[0]/cw).max(1),(h*size[1]/ch).max(1)];
-+            keep.push(s.texture.clone());
-+            if !crate::planes::record_at(host,list,back,origin,extent,format,&s.texture,DXGI_FORMAT_B8G8R8A8_UNORM,true){
-+                crate::exclusive::abort();
-+            }else if i==1{MENU_DRAWN.store(true,Ordering::Release);}
++pub(crate) fn surface(host: &Host, menu: bool, size: (u32, u32)) -> Option<Surface> {
++    let i = menu as usize;
++    if !shown() || !VISIBLE[i].load(Ordering::Acquire) {
++        return None;
++    }
++    let mut slot = LAYERS[i].lock().unwrap_or_else(|e| e.into_inner());
++    if !menu && !fresh(slot.received) {
++        return None;
++    }
++    if let Some(img) = slot.pending.take() {
++        slot.cached = crate::overlay::desktop_surface(host, &img, size, slot.cached.as_ref());
++        if slot.cached.is_none() && menu {
++            crate::exclusive::abort();
 +        }
 +    }
-+    unsafe {list.ResourceBarrier(&[transition(back,render,copy)])};
++    slot.cached.as_ref().filter(|s| s.size == size).cloned()
 +}
-+#[test]
-+fn desktop_wide_settings_panel_with_and_without_descriptions(){
-+    for height in [652,758] {
-+        let header=format!("1050 {height} 12 12 1055 {height} 2560 1440");
-+        let image=decode(&header,&mut io::repeat(0)).unwrap();
-+        assert_eq!(image.pixels.len(),1050*height*4);
-+    }
-+    for header in ["1051 758 12 12 1055 758 2560 1440","1050 1024 0 0 1050 1024 2560 1440"] {
-+        assert!(decode(header,&mut io::repeat(0)).is_err());
++pub(crate) fn presented() {
++    if VISIBLE[1].load(Ordering::Acquire) {
++        MENU_DRAWN.store(true, Ordering::Release)
 +    }
 +}
 +#[test]
-+fn desktop_validates_extents_and_keeps_command_boundaries(){
-+    let mut input=io::Cursor::new(b"PIXELS 1 1 0 0 1 1 1280 720\n\r\n\0\xffNEXT\n");
-+    let mut out=Vec::new();
-+    read_stream(&mut input,false,&mut |s|{out.push(s);true}).unwrap();
-+    assert_eq!(out,["NEXT"]);
-+    for bad in ["0 1 0 0 1 1 1 1","3000 1000 0 0 1 1 1 1","1 1 1 1 10 1 2 2","1 1 0 0 1 1 1 1"]{
-+        assert!(decode(bad,&mut io::empty()).is_err());
++fn desktop_wide_settings_panel_with_and_without_descriptions() {
++    for height in [652, 758] {
++        let header = format!("1050 {height} 12 12 1055 {height} 2560 1440");
++        let image = decode(&header, &mut io::repeat(0)).unwrap();
++        assert_eq!(image.pixels.len(), 1050 * height * 4);
++    }
++    for header in [
++        "1051 758 12 12 1055 758 2560 1440",
++        "1050 1024 0 0 1050 1024 2560 1440",
++    ] {
++        assert!(decode(header, &mut io::repeat(0)).is_err());
++    }
++}
++#[test]
++fn desktop_validates_extents_and_keeps_command_boundaries() {
++    let mut input = io::Cursor::new(b"PIXELS 1 1 0 0 1 1 1280 720\n\r\n\0\xffNEXT\n");
++    let mut out = Vec::new();
++    read_stream(&mut input, false, &mut |s| {
++        out.push(s);
++        true
++    })
++    .unwrap();
++    assert_eq!(out, ["NEXT"]);
++    for bad in [
++        "0 1 0 0 1 1 1 1",
++        "3000 1000 0 0 1 1 1 1",
++        "1 1 1 1 10 1 2 2",
++        "1 1 0 0 1 1 1 1",
++    ] {
++        assert!(decode(bad, &mut io::empty()).is_err());
 +    }
 +}
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index d61ae0e..d1a6435 100644
+index 9b57c63..4015a34 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -25,6 +25,7 @@ use crate::heapfeed::heap_scatter_enabled as heap_scatter_on;
@@ -497,7 +527,7 @@ index d61ae0e..d1a6435 100644
  mod sweepfree;
  pub(crate) mod sendprep;
  
-@@ -17080,7 +17081,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
+@@ -17947,7 +17948,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
  
  /// The flags of a present at interval 0 ([`TEARING`]).
  pub(crate) fn present_flags() -> DXGI_PRESENT {
@@ -506,7 +536,7 @@ index d61ae0e..d1a6435 100644
  }
  
  /// Whether explicit VSync (`LARP_VSYNC=1`) was requested.
-@@ -17118,6 +17119,7 @@ pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
+@@ -18043,6 +18044,7 @@ fn present_max_inflight_waits_for_oldest_unfinished_flight_in_reused_slots() {
  }
  
  struct Presenter {
@@ -514,7 +544,7 @@ index d61ae0e..d1a6435 100644
      swap_chain: IDXGISwapChain3,
      width: u32,
      height: u32,
-@@ -17868,6 +17870,10 @@ impl Host {
+@@ -18811,6 +18813,10 @@ impl Host {
                  return None;
              }
          }
@@ -525,7 +555,7 @@ index d61ae0e..d1a6435 100644
          if (p.width, p.height, p.format) != (width, height, format) {
              // Presents sent ahead hold back buffers until they have run.
              settle_now(WHY_SYNC);
-@@ -17909,6 +17915,7 @@ impl Host {
+@@ -18852,6 +18858,7 @@ impl Host {
                  }
                  Err(e) => {
                      tracing::warn!(error = %e, width, height, "swap chain: not resized");
@@ -533,7 +563,7 @@ index d61ae0e..d1a6435 100644
                      return None;
                  }
              }
-@@ -18085,7 +18092,11 @@ impl Host {
+@@ -19036,7 +19043,11 @@ impl Host {
                  let _zone = larp_tracy::zone!("swap chain Present");
                  let called = std::time::Instant::now();
                  #[cfg(windows)]
@@ -546,7 +576,7 @@ index d61ae0e..d1a6435 100644
                  if xefg {
                      crate::xefg::before_present();
                  }
-@@ -18120,9 +18131,19 @@ impl Host {
+@@ -19075,9 +19086,19 @@ impl Host {
          height: u32,
          format: DXGI_FORMAT,
      ) -> windows::core::Result<Presenter> {
@@ -569,7 +599,7 @@ index d61ae0e..d1a6435 100644
          };
          self.log_video_memory("right before the swap chain is made");
          // SAFETY: plain object creation for our window.
-@@ -18225,14 +18246,28 @@ impl Host {
+@@ -19180,14 +19201,28 @@ impl Host {
                  (u64::from(width) << 32) | u64::from(height),
                  Ordering::Release,
              );
@@ -599,7 +629,7 @@ index d61ae0e..d1a6435 100644
                  let _ = PostMessageW(
                      Some(hwnd),
                      WM_APP_BORDERLESS,
-@@ -18243,8 +18278,6 @@ impl Host {
+@@ -19198,8 +19233,6 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -608,7 +638,7 @@ index d61ae0e..d1a6435 100644
              tracing::info!(
                  width,
                  height,
-@@ -18256,6 +18289,7 @@ impl Host {
+@@ -19211,6 +19244,7 @@ impl Host {
              );
              self.log_video_memory("right after the swap chain is made");
              Ok(Presenter {
@@ -616,7 +646,7 @@ index d61ae0e..d1a6435 100644
                  swap_chain,
                  width,
                  height,
-@@ -18479,6 +18513,7 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -19502,6 +19536,7 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -624,7 +654,7 @@ index d61ae0e..d1a6435 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -19480,13 +19515,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
+@@ -20643,13 +20678,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
      WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
  }
  
@@ -696,7 +726,7 @@ index d61ae0e..d1a6435 100644
              let ok = made.is_ok();
              let _ = sender.send(made.map(|h| h.0 as usize));
              if ok {
-@@ -19506,6 +19596,31 @@ extern "system" fn window_proc(
+@@ -20669,6 +20759,31 @@ extern "system" fn window_proc(
      wparam: WPARAM,
      lparam: LPARAM,
  ) -> LRESULT {
@@ -728,7 +758,7 @@ index d61ae0e..d1a6435 100644
      if closes_game_window(hwnd.0, message, wparam.0)
          && let Some(end) = ON_WINDOW_GONE.get()
      {
-@@ -19551,6 +19666,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
+@@ -20714,6 +20829,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
  /// exists it is remembered for startup; after, it switches live on the
  /// window's own thread.
  pub fn ask_display_mode(borderless: bool) {
@@ -736,7 +766,7 @@ index d61ae0e..d1a6435 100644
      let asked = if borderless { ASKED_BORDERLESS } else { ASKED_WINDOWED };
      DISPLAY_ASKED.store(asked, Ordering::Release);
      let hwnd = SHOWN_IN.load(Ordering::Acquire);
-@@ -19569,6 +19685,7 @@ pub fn ask_display_mode(borderless: bool) {
+@@ -20732,6 +20848,7 @@ pub fn ask_display_mode(borderless: bool) {
  
  /// Current live window mode string for the in-game settings menu.
  pub fn display_mode_status() -> String {
@@ -744,7 +774,7 @@ index d61ae0e..d1a6435 100644
      if SHOWN_IN.load(Ordering::Acquire) == 0 {
          return String::new();
      }
-@@ -19593,6 +19710,14 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20756,6 +20873,14 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
      if shown != 0 && hwnd as usize == shown && matches!(message, WM_ACTIVATE | WM_SIZE) {
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
@@ -759,7 +789,7 @@ index d61ae0e..d1a6435 100644
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
-@@ -19720,6 +19845,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20883,6 +21008,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          return false;
      }
      if message == WM_SYSKEYDOWN && lparam & REPEAT == 0 {
@@ -770,7 +800,7 @@ index d61ae0e..d1a6435 100644
          switch_borderless(HWND(hwnd));
      }
      true
-@@ -19745,6 +19874,11 @@ unsafe impl Send for Windowed {}
+@@ -20908,6 +21037,11 @@ unsafe impl Send for Windowed {}
  static WINDOWED: Mutex<Option<Windowed>> = Mutex::new(None);
  /// Packed swapchain dimensions `(width << 32) | height` for borderless aspect fitting.
  static SWAPCHAIN_SIZE: AtomicU64 = AtomicU64::new(0);
@@ -782,7 +812,7 @@ index d61ae0e..d1a6435 100644
  /// Full-monitor black backdrop window behind a letterboxed borderless game window.
  static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
  
-@@ -20107,8 +20241,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
+@@ -21270,8 +21404,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
      }
  }
  
@@ -793,7 +823,7 @@ index d61ae0e..d1a6435 100644
      // SAFETY: registers our class once and creates a window of it.
      unsafe {
          let instance = GetModuleHandleW(None)?;
-@@ -20128,13 +20262,17 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+@@ -21291,13 +21425,17 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
              bottom: height as i32,
          };
          AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false)?;
@@ -804,11 +834,10 @@ index d61ae0e..d1a6435 100644
          CreateWindowExW(
              WINDOW_EX_STYLE(0),
              CLASS,
--            w!("larp"),
+             w!("VODKA"),
 -            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 -            CW_USEDEFAULT,
 -            CW_USEDEFAULT,
-+            w!("Vodka"),
 +            WS_OVERLAPPEDWINDOW,
 +            x,
 +            y,
@@ -1176,10 +1205,10 @@ index 0000000..22bd0e3
 +    }
 +}
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index 9c0092e..96f88e5 100644
+index 460a157..d8909e7 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
-@@ -91,6 +91,8 @@ mod fillclose;
+@@ -92,6 +92,8 @@ mod fillclose;
  mod formatviews;
  mod halves;
  mod host;
@@ -1189,13 +1218,15 @@ index 9c0092e..96f88e5 100644
  pub mod list;
  #[cfg(feature = "diagnostics")]
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
-index 4039115..13093ef 100644
+index 406490a..deb12d6 100644
 --- a/crates/larp-gpu/src/overlay.rs
 +++ b/crates/larp-gpu/src/overlay.rs
-@@ -181,15 +181,29 @@ pub fn panel_scale() -> u32 {
-     PANEL_PERCENT.load(Ordering::Relaxed)
- }
- 
+@@ -9,10 +9,27 @@ mod copy;
+ mod fit;
+ pub mod perf;
+ mod places;
++pub(crate) mod pc;
++
 +/// Forward the same activity window as the native startup banner, even
 +/// when its count has not changed or the cache is still being enumerated.
 +#[derive(Clone, Copy)]
@@ -1208,98 +1239,41 @@ index 4039115..13093ef 100644
 +    pub meter: bool,
 +}
 +
- /// Shows `panel` in the middle of the top from the next present on, in
- /// place of the one shown there.
--pub(crate) fn show_at_top(panel: Panel) {
-+pub(crate) fn show_at_top(panel: Panel, progress: BuildProgress) {
-     put(Place::Top, panel);
-+    perf::progress(Some(progress));
- }
- 
- /// Shows no panel at the top from the next present on.
- pub(crate) fn hide_top() {
-     take_away(Place::Top);
-+    perf::progress(None);
- }
- 
- /// Shows the advisor's `panel` under the top's from the next present on.
-@@ -200,16 +214,23 @@ pub(crate) fn show_alert(panel: Panel) {
- /// Shows no advisor panel from the next present on.
- pub(crate) fn hide_alert() {
-     take_away(Place::Alert);
-+    perf::notice(None);
++pub fn pc_menu_open(open: bool) {
++    pc::menu(open);
 +}
-+
-+static PC_MENU:AtomicBool=AtomicBool::new(false);
-+pub fn pc_menu_open(open:bool){
-+    PC_MENU.store(open,Ordering::Release);
-+    perf::refresh_notice();
- }
  
- /// Whether the settings menu shows (its panel in the middle).
- pub(crate) fn menu_shown() -> bool {
--    SLOTS[Place::Middle as usize].shown.load(Ordering::Acquire)
-+    PC_MENU.load(Ordering::Acquire)||SLOTS[Place::Middle as usize].shown.load(Ordering::Acquire)
- }
+ pub use perf::settings_stats;
+ pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_settings};
+-pub(crate) use copy::record;
++pub(crate) use copy::{record, DesktopSurface, desktop_surface};
+ pub(crate) use places::{hide_alert, hide_corner, hide_top, menu_shown, show_notice, show_perf, show_progress, shown, top_shown};
  
- /// Whether a panel is to be drawn.
- pub(crate) fn shown() -> bool {
--    SHOWN.load(Ordering::Acquire)
-+    SHOWN.load(Ordering::Acquire) || crate::desktop::shown()
- }
- 
- /// A cell of the grid before scaling: the smoothed glyph (10 x 18) and a
-@@ -1090,7 +1111,7 @@ mod copy {
-         // The settings menu has the advisor's `Limiter:` row itself: no
-         // alert or bar over the game while it shows.
-         let menu = shown(Place::Middle);
--        let mut room = Room { reserve_alert: !menu && shown(Place::Alert), ..Room::default() };
-+        let mut room = Room { reserve_alert: !menu && !super::menu_shown() && !perf::notice_visible() && shown(Place::Alert), ..Room::default() };
-         let mut buffers = Vec::new();
-         // All visible panels share one snapshot, even during a live adjustment.
-         let hdr_white = crate::hdr::hdr_active().then(crate::hdr::paper_white);
-@@ -1115,6 +1136,7 @@ mod copy {
-             }
-             buffers.push(buffer);
-         }
-+        crate::desktop::record(host,list,back,format,[width,height],&mut buffers);
-         (!buffers.is_empty()).then_some(buffers)
-     }
- 
-@@ -1129,8 +1151,10 @@ mod copy {
-         room: Room,
-     ) -> Option<(ID3D12Resource, [u32; 4])> {
-         let Output { width, height, .. } = output;
-+        if place == Place::Top && perf::progress_visible() { return None; }
-         if place == Place::Corner && perf::off_present() {
-             let ready = perf::drawn(output)?;
-+            if crate::exclusive::active() && crate::desktop::hud_current(){return None}
-             return record_prepared(list, back, width, height, place, room, &ready);
-         }
-         let mut drawn = DRAWN[place as usize].lock().unwrap_or_else(|e| e.into_inner());
+ use std::sync::OnceLock;
 diff --git a/crates/larp-gpu/src/overlay/advisor.rs b/crates/larp-gpu/src/overlay/advisor.rs
-index 07f3bd2..c5e2d4c 100644
+index 02adeee..2fe1a80 100644
 --- a/crates/larp-gpu/src/overlay/advisor.rs
 +++ b/crates/larp-gpu/src/overlay/advisor.rs
-@@ -854,6 +854,51 @@ pub fn latest() -> Option<Diagnosis> {
+@@ -858,7 +858,53 @@ pub fn latest() -> Option<Diagnosis> {
      *LATEST.lock().unwrap_or_else(|e| e.into_inner())
  }
  
+-/// The settings menu redraws when the displayed limiter or alert status changes.
 +// Keep the classification and recommendations in VODKA. Only localized
 +// presentation belongs to the companion. Numbers travel in invariant units.
 +fn pc_diagnosis(d: Diagnosis) -> String {
 +    match d {
 +        Diagnosis::Measuring => "measure".into(),
 +        Diagnosis::GpuBound{busy,fix} => format!("gpu/{busy:.0}/{}",match fix{
-+            GpuFix::NeuralRendering=>"nr",GpuFix::FrameGeneration=>"fg",GpuFix::Resolution=>"res"}),
-+        Diagnosis::CpuBound{busy,frame_generation} => format!("cpu/{busy:.0}/{}",u8::from(frame_generation)),
++            GpuFix::NeuralRendering=>"nr",GpuFix::FrameGeneration=>"fg",GpuFix::EnableUpscaling=>"upscale",GpuFix::UpscalingMode=>"res"}),
++        Diagnosis::CpuBound{busy,frame_generation,upscaling} => format!("cpu/{busy:.0}/{}/{}",u8::from(frame_generation),u8::from(upscaling)),
 +        Diagnosis::FrameCap{cap} => format!("cap/{cap}"),
 +        Diagnosis::CompilingShaders{left} => format!("shaders/{left}"),
 +        Diagnosis::LowMemory{left,shared} => format!("{}/{:.1}",if shared{"shared"}else{"commit"},gb(left)),
 +        Diagnosis::VramFull{usage,fix} => {
 +            let pair=usage.map_or_else(||"-/-".into(),|u|format!("{:.1}/{:.1}",gb(u.used),gb(u.budget)));
 +            format!("vram/{pair}/{}",match fix{VramFix::NeuralRendering=>"nr",
-+                VramFix::RayReconstruction=>"rr",VramFix::TextureDetail=>"textures"})
++                VramFix::RayReconstruction=>"rr",VramFix::EnableUpscaling=>"upscale",VramFix::TextureDetail=>"textures"})
 +        }
 +    }
 +}
@@ -1322,52 +1296,514 @@ index 07f3bd2..c5e2d4c 100644
 +#[test]
 +fn localized_advisor_codes_use_native_diagnoses(){
 +    assert_eq!(pc_diagnosis(Diagnosis::Measuring),"measure");
-+    assert_eq!(pc_diagnosis(Diagnosis::GpuBound{busy:96.98,fix:GpuFix::Resolution}),"gpu/97/res");
-+    assert_eq!(pc_diagnosis(Diagnosis::CpuBound{busy:68.0,frame_generation:true}),"cpu/68/1");
++    assert_eq!(pc_diagnosis(Diagnosis::GpuBound{busy:96.98,fix:GpuFix::UpscalingMode}),"gpu/97/res");
++    assert_eq!(pc_diagnosis(Diagnosis::CpuBound{busy:68.0,frame_generation:true,upscaling:true}),"cpu/68/1/1");
 +    assert_eq!(pc_diagnosis(Diagnosis::CompilingShaders{left:28}),"shaders/28");
 +    assert_eq!(pc_diagnosis(Diagnosis::FrameCap{cap:60}),"cap/60");
 +    assert_eq!(pc_diagnosis(Diagnosis::VramFull{usage:None,fix:VramFix::NeuralRendering}),"vram/-/-/nr");
 +    assert_eq!(pc_diagnosis(Diagnosis::LowMemory{left:1<<30,shared:false}),"commit/1.0");
 +}
 +
- /// Changes whenever [`latest`]'s summary does: the settings menu draws
- /// itself again when it moved.
++/// Changes whenever [`latest`]'s summary does: the settings menu draws
++/// itself again when it moved.
  pub fn generation() -> u64 {
-@@ -968,6 +1013,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+     GENERATION.load(Ordering::Relaxed)
+ }
+@@ -971,6 +1017,7 @@ fn tick(now: Instant, fps: Option<f32>) {
      let mode = mode();
      let watched = super::menu_shown() || super::perf::panel_open();
      if mode == Mode::Off && !watched {
 +        *PC_VRAM.lock().unwrap_or_else(|e|e.into_inner())=None;
          publish(None);
          let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-         state.alerts.step(now, [None; KINDS.len()], mode);
-@@ -977,6 +1023,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+         state.previous_cap = None;
+@@ -981,6 +1028,7 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      let sample = gather(fps);
 +    *PC_VRAM.lock().unwrap_or_else(|e|e.into_inner())=sample.vram;
-     let diagnosis = diagnose(&sample);
-     publish(Some(diagnosis));
      let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
-@@ -987,7 +1034,12 @@ fn tick(now: Instant, fps: Option<f32>) {
+     let diagnosis = live_diagnosis(&sample, &mut state.previous_cap);
+     publish(Some(diagnosis));
+@@ -993,7 +1041,12 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      match &banner {
--        Some(panel) => super::show_alert(panel.clone()),
+-        Some(notice) => super::show_notice(notice.clone()),
 +        Some(panel) => {
-+            super::show_alert(panel.clone());
++            super::show_notice(panel.clone());
 +            let code=state.alerts.shown.and_then(|k|state.alerts.tracks[k as usize].cause)
 +                .map_or_else(||format!("bar:{}",pc_diagnosis(diagnosis)),notice_code);
-+            super::perf::notice(Some(code));
++            super::pc::notice(Some(code));
 +        }
          None => super::hide_alert(),
      }
-     let shown = state.alerts.shown;
+     let new_alert = match (state.alerts.shown, &banner) {
+diff --git a/crates/larp-gpu/src/overlay/copy.rs b/crates/larp-gpu/src/overlay/copy.rs
+index a6c35df..a4ad47a 100644
+--- a/crates/larp-gpu/src/overlay/copy.rs
++++ b/crates/larp-gpu/src/overlay/copy.rs
+@@ -188,10 +188,49 @@ impl Prepared {
+     }
+ }
+ 
++/// Reuse the stock upload, colour conversion and retirement paths for
++/// premultiplied helper pixels. Rasterize only when a new UI frame arrives.
++#[derive(Clone)]
++pub(crate) struct DesktopSurface {
++    pub size: (u32,u32),
++    panel: Arc<Prepared>,
++    pool: Arc<Mutex<Pool>>,
++}
++
++pub(crate) fn desktop_surface(host:&Host,img:&crate::desktop::Image,size:(u32,u32),previous:Option<&DesktopSurface>)->Option<DesktopSurface>{
++    let [x,y,w,h]=img.rect;
++    let [cw,ch]=img.client;
++    let x=(x*size.0)/cw;
++    let y=(y*size.1)/ch;
++    let width=((w*size.0)/cw).max(1);
++    let height=((h*size.1)/ch).max(1);
++    let len=width.checked_mul(height)? as usize;
++    if len>4_194_304 || x+width>size.0 || y+height>size.1 {return None}
++    let mut pixels=Vec::with_capacity(len);
++    let mut alpha=Vec::with_capacity(len);
++    for dy in 0..height {
++        let sy=(dy*img.h/height)*img.w;
++        for dx in 0..width {
++            let at=((sy+dx*img.w/width)*4) as usize;
++            let c=&img.pixels[at..at+4];
++            pixels.push([c[2],c[1],c[0]]);
++            alpha.push(c[3]);
++        }
++    }
++    let picture=Picture{width,height,pixels,alpha,corner:0};
++    let fit=Fit{x,y,scale:1.,most:1.};
++    let output=Output::new(Place::Middle,size);
++    // Keep retired upload buffers reusable until this UI layer closes.
++    let pool=previous.map(|s|s.pool.clone()).unwrap_or_default();
++    let panel=prepare(host,&pool,output,&picture,fit)?;
++    Some(DesktopSurface{size,panel,pool})
++}
++
+ /// Frame generation can reject a list after recording, including on Close
+ /// failure. Dropping that batch without submitting makes the uploads retry.
+ #[derive(Default)]
+ pub(crate) struct Batch {
++    desktop_menu: bool,
+     panels: Vec<(Arc<Prepared>, bool)>,
+     menu: Option<Arc<Job>>,
+ }
+@@ -203,6 +242,7 @@ impl Batch {
+                 panel.upload.finish(true);
+             }
+         }
++        if self.desktop_menu {crate::desktop::presented();}
+         if let Some(menu) = self.menu.take() {
+             menu.presented();
+         }
+@@ -246,7 +286,9 @@ pub(crate) fn record(
+     } else {
+         None
+     };
++    let surface=crate::desktop::surface(host,false,(width,height));
+     for place in PLACES {
++        if super::pc::suppressed(place,surface.is_some()){continue}
+         if menu && matches!(place, Place::Top | Place::Alert) {
+             continue;
+         }
+@@ -276,6 +318,19 @@ pub(crate) fn record(
+         }
+         batch.panels.push((panel, first));
+     }
++    let desktop_menu=crate::desktop::surface(host,true,(width,height));
++    for (index,surface) in [surface,desktop_menu].into_iter().enumerate(){
++        let Some(DesktopSurface {panel,..})=surface else {continue};
++        let Some(first)=panel.upload.begin() else {continue};
++        if batch.panels.is_empty(){
++            pass.begin(list,host.rtv(0,Some(back),None),&pipeline);
++        }
++        if first {panel.copy(list);}
++        let f=panel.footprint.Footprint;
++        panel.buffer.as_ref().unwrap().view.draw(list,panel.fit,(f.Width,f.Height),format,white);
++        if index==1 {batch.desktop_menu=true;}
++        batch.panels.push((panel,first));
++    }
+     (!batch.panels.is_empty()).then_some(batch)
+ }
+ 
+@@ -332,6 +387,7 @@ mod tests {
+     fn discarded_lists_retry_and_submitted_textures_are_read_only() {
+         let panel = Arc::new(prepared(Fit { x: 0, y: 0, scale: 1.0, most: 1.0 }, 1, 1));
+         let record = || Batch {
++            desktop_menu: false,
+             panels: vec![(panel.clone(), panel.upload.begin().unwrap())],
+             menu: None,
+         };
+diff --git a/crates/larp-gpu/src/overlay/pc.rs b/crates/larp-gpu/src/overlay/pc.rs
+new file mode 100644
+index 0000000..de70790
+--- /dev/null
++++ b/crates/larp-gpu/src/overlay/pc.rs
+@@ -0,0 +1,354 @@
++//! The companion consumes the same samples as the stock overlay. Never
++//! perform pipe I/O on the present, advisor or settings threads.
++use super::{BuildProgress as Progress, places::Place};
++use larp_overlay::PerfView;
++use std::fmt::Write as _;
++use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
++use std::sync::{Condvar, Mutex, OnceLock};
++use std::time::{Duration, Instant};
++
++#[derive(Default, Clone)]
++struct Pending {
++    metrics: Option<(u32, String)>,
++    progress: Option<Progress>,
++    notice: Option<String>,
++    changed: bool,
++}
++static WORK: Mutex<Pending> = Mutex::new(Pending {
++    metrics: None,
++    progress: None,
++    notice: None,
++    changed: false,
++});
++static WAKE: Condvar = Condvar::new();
++static SENT: AtomicU8 = AtomicU8::new(0);
++static MENU: AtomicBool = AtomicBool::new(false);
++const HUD: u8 = 1;
++const BUILD: u8 = 2;
++const NOTICE: u8 = 4;
++
++pub(super) fn suppressed(place: Place, embedded: bool) -> bool {
++    let flag = match place {
++        Place::Corner => HUD,
++        Place::Top => BUILD,
++        Place::Alert => NOTICE,
++        Place::Middle => return false,
++    };
++    (embedded || !crate::exclusive::active()) && SENT.load(Ordering::Acquire) & flag != 0
++}
++fn enqueue(edit: impl FnOnce(&mut Pending)) {
++    static STARTED: OnceLock<bool> = OnceLock::new();
++    if cfg!(test)
++        || !*STARTED.get_or_init(|| {
++            std::thread::Builder::new()
++                .name("hud-output".into())
++                .spawn(worker)
++                .is_ok()
++        })
++    {
++        return;
++    }
++    let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
++    edit(&mut work);
++    work.changed = true;
++    WAKE.notify_one();
++}
++pub(super) fn menu(open: bool) {
++    MENU.store(open, Ordering::Release);
++    enqueue(|_| {});
++}
++pub(super) fn menu_open() -> bool {
++    MENU.load(Ordering::Acquire)
++}
++pub(crate) fn progress(value: Option<Progress>) {
++    enqueue(|w| w.progress = value);
++}
++pub(super) fn notice(value: Option<String>) {
++    enqueue(|w| w.notice = value);
++}
++pub(super) fn metrics(view: Option<(u32, &PerfView)>) {
++    let packet = view.map(|(session, v)| (session % 4, hud_packet(session, v)));
++    enqueue(|w| w.metrics = packet);
++}
++
++// Same pooling rule as larp-overlay's graph. Preserve spikes above 1.5x
++// median (at least 30 ms), smooth ordinary frame-to-frame variation.
++fn graph(msg: &mut String, frames: &[f32]) {
++    let raw: Vec<_> = frames
++        .iter()
++        .copied()
++        .filter(|v| v.is_finite() && *v >= 0.0)
++        .collect();
++    let n = raw.len();
++    if n == 0 {
++        return;
++    }
++    let mut sorted = raw.clone();
++    sorted.sort_unstable_by(f32::total_cmp);
++    let threshold = 30f32.max(1.5 * (sorted[n / 2] * 0.5 + sorted[(n - 1) / 2] * 0.5));
++    let count = n.min(81);
++    let buckets: Vec<_> = (0..count)
++        .map(|i| {
++            let slice = &raw[i * n / count..(i + 1) * n / count];
++            let peak = slice.iter().copied().fold(0.0, f32::max);
++            if peak > threshold {
++                peak
++            } else {
++                slice.iter().sum::<f32>() / slice.len() as f32
++            }
++        })
++        .collect();
++    let limit = buckets.iter().copied().fold(threshold * 1.6, f32::max);
++    msg.push_str("\tgraph=");
++    for value in buckets {
++        let _ = write!(msg, "{:02x}", (value / limit * 255.0).round() as u8);
++    }
++}
++fn hud_packet(session: u32, view: &PerfView) -> String {
++    let mut msg = format!("F9\t{}\t{}", session % 4, super::panel_scale());
++    if let Some(v) = view.fps {
++        let _ = write!(msg, "\tfps={v:.0}");
++    }
++    if let Some(v) = view.frame_ms {
++        let _ = write!(msg, "\tms={v:.1}");
++    }
++    if let Some(fg) = &view.frame_generation {
++        let _ = write!(msg, "\tfg={:.0}", fg.fps);
++    }
++    if let Some(([w, h], [ow, oh])) = view.render {
++        let _ = write!(msg, "\tRender={w}x{h} > {ow}x{oh}");
++    }
++    if let Some(low) = &view.lows {
++        for (k, v) in [
++            ("1% low", low.one_percent_ms),
++            ("0.1% low", low.tenth_percent_ms),
++            ("longest", low.longest_ms),
++        ] {
++            if v > 0.0 {
++                let _ = write!(msg, "\t{k}={:.0} fps {v:.1} ms", 1000.0 / v);
++            }
++        }
++    }
++    if let Some(full) = &view.full {
++        graph(&mut msg, &view.frames_ms);
++        let _ = write!(msg, "\tlimit={}", super::advisor::pc_limiter());
++        if let Some(gpu) = full.gpu_percent {
++            let _ = write!(msg, "\tGPU={gpu:.0}%");
++        }
++        if let Some(cpu) = full.cpu {
++            let _ = write!(msg, "\tCPU={:.0}% PC {:.0}%", cpu.own, cpu.pc);
++        }
++        let gb = |v: u64| v as f64 / 1073741824.0;
++        if let Some(v) = &full.vram {
++            let _ = write!(
++                msg,
++                "\tVRAM=used {:.1}\tDXGI budget={:.1}",
++                gb(v.used),
++                gb(v.budget)
++            );
++        }
++        let _ = write!(msg, "\tRAM={:.1}", gb(full.ram));
++    }
++    msg
++}
++fn packet(state: Pending, menu: bool) -> (String, u8) {
++    let (mode, mut msg) = state
++        .metrics
++        .unwrap_or_else(|| (0, format!("F9\t0\t{}", super::panel_scale())));
++    let mut sent = if mode > 0 { HUD } else { 0 };
++    if let Some(Progress {
++        made,
++        total,
++        pressure,
++        headline,
++        detail,
++        meter,
++    }) = state.progress
++    {
++        sent |= BUILD;
++        let _ = write!(
++            msg,
++            "\tbuild={made}/{total}\tphase={headline}\tmeter={}",
++            u8::from(meter)
++        );
++        if let Some(line) = detail {
++            let _ = write!(msg, "\tdetail={line}");
++        }
++        if let Some((kind, slots)) = pressure {
++            let _ = write!(msg, "\tpressure={kind}/{slots}");
++        }
++    }
++    if let Some(note) = state.notice
++        && !menu
++    {
++        sent |= NOTICE;
++        if mode != 3 {
++            let _ = write!(msg, "\tnotice={note}");
++        }
++    }
++    if sent == 0 {
++        return ("HIDE\n".into(), 0);
++    }
++    msg.push('\n');
++    (msg, sent)
++}
++fn worker() {
++    let mut hud = Hud::default();
++    loop {
++        let state = {
++            let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
++            while !work.changed {
++                if work.metrics.is_some() || work.progress.is_some() || work.notice.is_some() {
++                    work = WAKE
++                        .wait_timeout(work, Duration::from_millis(750))
++                        .unwrap_or_else(|e| e.into_inner())
++                        .0;
++                    break;
++                }
++                work = WAKE.wait(work).unwrap_or_else(|e| e.into_inner());
++            }
++            work.changed = false;
++            work.clone()
++        };
++        let (msg, mask) = packet(state, menu_open());
++        SENT.store(if hud.send(&msg) { mask } else { 0 }, Ordering::Release);
++    }
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn transmits_views_and_cycles() {
++        use super::super::perf::Size;
++        for (n, expected) in [Size::Off, Size::Simple, Size::Simple, Size::Full, Size::Off]
++            .into_iter()
++            .enumerate()
++        {
++            assert_eq!(Size::of(n as u32), expected)
++        }
++        let mut view = PerfView {
++            fps: Some(30.),
++            frame_ms: Some(33.3),
++            frames_ms: vec![30.; 360],
++            frame_generation: Some(larp_overlay::perf::FrameGeneration {
++                backend: "DLSS".into(),
++                fps: 91.,
++                ratio: 3.0,
++            }),
++            ..Default::default()
++        };
++        let mini = hud_packet(2, &view);
++        assert!(mini.contains("\tfps=30\tms=33.3\tfg=91"));
++        assert!(!mini.contains("graph="));
++        view.full = Some(Default::default());
++        view.frames_ms[179] = 92.;
++        let data = hud_packet(3, &view);
++        let g = data
++            .split("graph=")
++            .nth(1)
++            .unwrap()
++            .split('\t')
++            .next()
++            .unwrap();
++        assert_eq!(g.len(), 162);
++        assert!(g.contains("ff"));
++    }
++    #[test]
++    fn progress_and_warnings() {
++        let p = Progress {
++            made: 3,
++            total: 7,
++            pressure: Some(("ram", 2)),
++            headline: "Checking shader cache...",
++            detail: None,
++            meter: false,
++        };
++        for mode in 0..4 {
++            let start = Pending {
++                metrics: Some((mode, format!("F9\t{mode}\t100"))),
++                progress: Some(p),
++                notice: Some("cap/30".into()),
++                ..Default::default()
++            };
++            let (s, flags) = packet(start.clone(), false);
++            assert!(
++                s.contains("build=3/7\tphase=Checking shader cache...\tmeter=0\tpressure=ram/2")
++            );
++            assert_eq!(s.contains("notice="), mode != 3);
++            assert_eq!(flags & NOTICE, NOTICE);
++            assert!(!packet(start, true).0.contains("notice="));
++        }
++    }
++}
++#[derive(Default)]
++struct Hud {
++    child: Option<std::process::Child>,
++    retry: Option<Instant>,
++    embedded: bool,
++}
++
++impl Hud {
++    fn send(&mut self, packet: &str) -> bool {
++        use std::io::Write;
++        use std::process::{Command, Stdio};
++        if self
++            .child
++            .as_mut()
++            .is_some_and(|p| !matches!(p.try_wait(), Ok(None)))
++        {
++            self.child = None;
++            self.retry = Some(Instant::now() + Duration::from_secs(10));
++        }
++        if self.child.is_none() {
++            if packet == "HIDE\n" || self.retry.is_some_and(|at| at > Instant::now()) {
++                return false;
++            }
++            self.retry = Some(Instant::now() + Duration::from_secs(10));
++            let Ok(exe) = std::env::current_exe() else {
++                return false;
++            };
++            let Ok(mut child) = Command::new(exe.with_file_name("VodkaMenu.exe"))
++                .arg(std::process::id().to_string())
++                .arg("--perf")
++                .stdin(Stdio::piped())
++                .stdout(Stdio::piped())
++                .stderr(Stdio::null())
++                .spawn()
++            else {
++                return false;
++            };
++            let Some(stream) = child.stdout.take() else {
++                return false;
++            };
++            if std::thread::Builder::new()
++                .name("hud-in".into())
++                .spawn(move || {
++                    crate::desktop::read(std::io::BufReader::new(stream), false, |_| true)
++                })
++                .is_err()
++            {
++                return false;
++            }
++            self.child = Some(child);
++        }
++        let embedded = crate::exclusive::active();
++        let [w, h] = crate::host::presentation_extent();
++        if embedded != self.embedded {
++            self.embedded = embedded;
++            tracing::info!(embedded, w, h, "F9: changed presentation path");
++        }
++        let mode = if embedded {
++            format!("INFRAME 1 {w} {h}\n")
++        } else {
++            "INFRAME 0\n".to_string()
++        };
++        self.child
++            .as_mut()
++            .and_then(|child| child.stdin.as_mut())
++            .is_some_and(|pipe| {
++                pipe.write_all(mode.as_bytes())
++                    .and_then(|_| pipe.write_all(packet.as_bytes()))
++                    .is_ok()
++            })
++    }
++}
 diff --git a/crates/larp-gpu/src/overlay/perf.rs b/crates/larp-gpu/src/overlay/perf.rs
-index 4c24743..01a11db 100644
+index 455a8e4..0b4d4a2 100644
 --- a/crates/larp-gpu/src/overlay/perf.rs
 +++ b/crates/larp-gpu/src/overlay/perf.rs
-@@ -26,20 +26,20 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+@@ -13,20 +13,20 @@ use larp_overlay::perf::{Cpu, Lows};
  pub enum Size {
      Off = 0,
      Simple = 1,
@@ -1393,7 +1829,7 @@ index 4c24743..01a11db 100644
  /// [`UNREAD`] until the environment was read.
  static TOGGLES: AtomicU32 = AtomicU32::new(UNREAD);
  const UNREAD: u32 = u32::MAX;
-@@ -64,13 +64,14 @@ pub(super) fn panel_open() -> bool {
+@@ -51,7 +51,7 @@ pub(super) fn panel_open() -> bool {
      Size::of(toggles()) != Size::Off
  }
  
@@ -1402,331 +1838,68 @@ index 4c24743..01a11db 100644
  pub fn toggle() {
      toggles();
      // Under the sampler's lock, so that a panel being made as it is hidden
-     // is not shown after.
-     let mut held = sampler::lock();
-     let next = TOGGLES.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
-+    tracing::info!(mode=next%4,exclusive=crate::exclusive::active(),"F9: selected display");
-     match Size::of(next) {
+@@ -62,6 +62,7 @@ pub fn toggle() {
          Size::Off => {
              *held = None;
-@@ -309,7 +310,8 @@ fn cpu_percent() -> Option<CpuPercentages> {
+             sampler::clear();
++            super::pc::metrics(None);
+             super::hide_corner();
+         }
+         Size::Simple | Size::Full => {
+@@ -560,7 +561,10 @@ mod sampler {
+             let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
+             if figures.toggles == TOGGLES.load(Ordering::Acquire) {
+                 match result {
+-                    Ok(view) => overlay::show_perf(view),
++                    Ok(view) => {
++                        overlay::pc::metrics(Some((figures.toggles, &view)));
++                        overlay::show_perf(view);
++                    }
+                     Err(_) => tracing::warn!("performance overlay: sampling panicked"),
+                 }
+                 work.spare = Some(figures);
+diff --git a/crates/larp-gpu/src/overlay/places.rs b/crates/larp-gpu/src/overlay/places.rs
+index 857bf7b..ac185b3 100644
+--- a/crates/larp-gpu/src/overlay/places.rs
++++ b/crates/larp-gpu/src/overlay/places.rs
+@@ -305,6 +305,7 @@ pub(crate) fn show_progress(notice: Notice) {
+ 
+ pub(crate) fn hide_top() {
+     Place::Top.hide();
++    super::pc::progress(None);
  }
  
- pub(crate) use sampler::frame;
--pub(super) use sampler::{drawn, off_present};
-+pub(super) use sampler::{drawn, off_present, progress, progress_visible};
-+pub(super) use sampler::{notice,notice_visible,refresh_notice};
+ pub(crate) fn show_notice(notice: Notice) {
+@@ -313,6 +314,7 @@ pub(crate) fn show_notice(notice: Notice) {
  
- /// Frame times (ms) for the 1% low, 0.1% low, and longest frame. Uses
- /// `select_nth_unstable_by` for the mean duration of the slowest fraction.
-@@ -429,6 +431,8 @@ mod sampler {
-     /// this lock.
-     #[derive(Default)]
-     struct Work {
-+        notice: Option<String>,
-+        progress: Option<Progress>,
-         session: u32,
-         output: Option<CornerOutput>,
-         pending: Option<Sampler>,
-@@ -438,6 +442,8 @@ mod sampler {
-     }
+ pub(crate) fn hide_alert() {
+     Place::Alert.hide();
++    super::pc::notice(None);
+ }
  
-     static WORK: Mutex<Work> = Mutex::new(Work {
-+        notice: None,
-+        progress: None,
-         session: 0,
-         output: None,
-         pending: None,
-@@ -447,6 +453,45 @@ mod sampler {
-     });
-     static WAKE: Condvar = Condvar::new();
-     static WORKER: OnceLock<bool> = OnceLock::new();
-+    use crate::overlay::BuildProgress as Progress;
-+    static SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-+    static NOTICE_SENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-+
-+    pub(in crate::overlay) fn notice(value:Option<String>){
-+        if cfg!(test) || (value.is_none()&&!off_present()) || !start_worker(){return}
-+        let mut work=WORK.lock().unwrap_or_else(|e|e.into_inner());
-+        work.notice=value;
-+        if work.notice.is_none(){NOTICE_SENT.store(false,Ordering::Release);}
-+        work.changed=true;
-+        WAKE.notify_one();
-+    }
-+    pub(in crate::overlay) fn refresh_notice(){
-+        if !off_present(){return}
-+        let mut work=WORK.lock().unwrap_or_else(|e|e.into_inner());
-+        if work.notice.is_some(){work.changed=true;WAKE.notify_one();}
-+    }
-+    pub(in crate::overlay) fn notice_visible()->bool{
-+        NOTICE_SENT.load(Ordering::Acquire)&&(!crate::exclusive::active()||crate::desktop::hud_current())
-+    }
-+    fn with_notice(mut packet:String,notice:Option<&str>,full:bool,menu:bool)->String{
-+        if let Some(value)=notice && !menu && !full {
-+            packet.pop();packet.push_str("\tnotice=");packet.push_str(value);packet.push('\n');
-+        }
-+        packet
-+    }
-+
-+    pub(in crate::overlay) fn progress(value: Option<Progress>) {
-+        if !start_worker() { return; }
-+        let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
-+        work.progress = value;
-+        if value.is_none() { SENT.store(false, Ordering::Release); }
-+        work.changed = true;
-+        WAKE.notify_one();
-+    }
-+
-+    pub(in crate::overlay) fn progress_visible() -> bool {
-+        SENT.load(Ordering::Acquire) && (!crate::exclusive::active() || crate::desktop::hud_current())
-+    }
+ /// The progress card is at the top of the picture.
+@@ -321,11 +323,11 @@ pub(crate) fn top_shown() -> bool {
+ }
  
-     pub(in crate::overlay) fn off_present() -> bool {
-         WORKER.get().copied().unwrap_or(false)
-@@ -487,7 +532,12 @@ mod sampler {
-     pub(super) fn clear() {
-         let previous = {
-             let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
--            std::mem::take(&mut *work)
-+            let old = std::mem::take(&mut *work);
-+            work.progress = old.progress;
-+            work.notice = old.notice.clone();
-+            work.changed = true;
-+            WAKE.notify_one();
-+            old
-         };
-         drop(previous);
-     }
-@@ -508,16 +558,137 @@ mod sampler {
-         }
-     }
+ pub(crate) fn menu_shown() -> bool {
+-    SHOWN.load(Ordering::Acquire) & (1 << Place::Middle as u32) != 0
++    super::pc::menu_open() || SHOWN.load(Ordering::Acquire) & (1 << Place::Middle as u32) != 0
+ }
  
-+    // Keep all UI work and pipe I/O off the presentation thread.
-+    // Reuse the stock sampler so both displays agree even when FG changes.
-+    fn hud_packet(session: u32, panel: &Panel) -> String {
-+        use std::fmt::Write;
-+        let mut msg = format!("F9\t{}\t{}", session % 4, super::super::panel_scale());
-+        for row in &panel.rows {
-+            match &row.band {
-+                Band::Head => {
-+                    if let Some(first) = row.spans.first() {
-+                        let _ = write!(msg, "\tfps={}", first.text);
-+                    }
-+                    for span in &row.spans {
-+                        let text = &span.text;
-+                        if let Some(value) = text.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
-+                            let _ = write!(msg, "\tfg={value}");
-+                        } else if let Some(ms) = text.strip_suffix(" ms") {
-+                            let _ = write!(msg, "\tms={ms}");
-+                        }
-+                    }
-+                }
-+                Band::Bars(bars) => {
-+                    msg.push_str("\tgraph=");
-+                    for (height, _) in bars {
-+                        let _ = write!(msg, "{height:02x}");
-+                    }
-+                }
-+                Band::Plain if row.spans.len() == 2 => {
-+                    let _ = write!(msg, "\t{}={}", row.spans[0].text, row.spans[1].text.trim());
-+                }
-+                _ => {}
-+            }
-+        }
-+        if Size::of(session)==Size::Full {
-+            let _=write!(msg,"\tlimit={}",super::super::advisor::pc_limiter());
-+        }
-+        msg.push('\n');
-+        msg
-+    }
-+
-+    fn with_progress(mut msg: String, progress: Option<Progress>) -> String {
-+        if let Some(Progress { made, total, pressure, headline, detail, meter }) = progress {
-+            use std::fmt::Write;
-+            msg.pop();
-+            let _ = write!(msg, "\tbuild={made}/{total}\tphase={headline}\tmeter={}", u8::from(meter));
-+            if let Some(line) = detail {
-+                let _ = write!(msg, "\tdetail={line}");
-+            }
-+            if let Some((kind, slots)) = pressure {
-+                let _ = write!(msg, "\tpressure={kind}/{slots}");
-+            }
-+            msg.push('\n');
-+        }
-+        msg
-+    }
-+
-+    #[derive(Default)]
-+    struct Hud {
-+        child: Option<std::process::Child>,
-+        retry: Option<Instant>,
-+        embedded: bool,
-+    }
-+
-+    impl Hud {
-+        fn send(&mut self, packet: &str) -> bool {
-+            use std::io::Write;
-+            use std::process::{Command, Stdio};
-+            if self.child.as_mut().is_some_and(|p| !matches!(p.try_wait(), Ok(None))) {
-+                self.child = None;
-+                self.retry = Some(Instant::now() + Duration::from_secs(10));
-+            }
-+            if self.child.is_none() {
-+                if packet == "HIDE\n" || self.retry.is_some_and(|at| at > Instant::now()) {
-+                    return false;
-+                }
-+                self.retry = Some(Instant::now() + Duration::from_secs(10));
-+                let Ok(exe) = std::env::current_exe() else { return false };
-+                let Ok(mut child) = Command::new(exe.with_file_name("VodkaMenu.exe"))
-+                    .arg(std::process::id().to_string()).arg("--perf")
-+                    .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
-+                else { return false };
-+                let Some(stream)=child.stdout.take() else {return false};
-+                if std::thread::Builder::new().name("hud-in".into()).spawn(move ||
-+                    crate::desktop::read(std::io::BufReader::new(stream),false,|_|true)
-+                ).is_err(){return false}
-+                self.child = Some(child);
-+            }
-+            let embedded=crate::exclusive::active();
-+            let [w,h]=crate::host::presentation_extent();
-+            if embedded!=self.embedded {
-+                self.embedded=embedded;
-+                tracing::info!(embedded,w,h,"F9: changed presentation path");
-+            }
-+            let mode=if embedded {format!("INFRAME 1 {w} {h}\n")}else{"INFRAME 0\n".to_string()};
-+            self.child.as_mut().and_then(|child| child.stdin.as_mut())
-+                .is_some_and(|pipe| pipe.write_all(mode.as_bytes()).and_then(|_|pipe.write_all(packet.as_bytes())).is_ok())
-+        }
-+    }
-+
-     fn draw_panels() {
-+        let mut hud = Hud::default();
-         let mut panel = None;
-         loop {
--            let (session, output, figures) = {
--                let work = WORK.lock().unwrap_or_else(|e| e.into_inner());
--                let mut work = WAKE.wait_while(work, |work| !work.changed).unwrap_or_else(|e| e.into_inner());
-+            let (session, output, figures, progress, notice) = {
-+                let mut work = WORK.lock().unwrap_or_else(|e| e.into_inner());
-+                while !work.changed {
-+                    // Refresh even during a stall so exclusive-mode pixels stay current.
-+                    if work.progress.is_some() || work.notice.is_some() {
-+                        work = WAKE.wait_timeout(work, Duration::from_millis(750)).unwrap_or_else(|e| e.into_inner()).0;
-+                        break;
-+                    }
-+                    work = WAKE.wait(work).unwrap_or_else(|e| e.into_inner());
-+                }
-                 work.changed = false;
--                (work.session, work.output, work.pending.take())
-+                (work.session, work.output, work.pending.take(), work.progress, work.notice.clone())
-             };
-             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-+                let menu=super::super::menu_shown();
-+                if Size::of(session) == Size::Off {
-+                    if progress.is_some() || (notice.is_some()&&!menu) {
-+                        let packet = format!("F9\t0\t{}\n", super::super::panel_scale());
-+                        let sent=hud.send(&with_notice(with_progress(packet,progress),notice.as_deref(),false,menu));
-+                        SENT.store(sent&&progress.is_some(),Ordering::Release);
-+                        NOTICE_SENT.store(sent&&notice.is_some(),Ordering::Release);
-+                    } else {
-+                        NOTICE_SENT.store(false,Ordering::Release);
-+                        SENT.store(false, Ordering::Release);
-+                        hud.send("HIDE\n");
-+                    }
-+                    panel = None;
-+                    return None;
-+                }
-                 if let Some(figures) = &figures {
-                     panel = Some((session, figures.panel()));
-                 }
-@@ -525,6 +696,14 @@ mod sampler {
-                 if *made_for != session {
-                     return None;
-                 }
-+                if TOGGLES.load(Ordering::Acquire) != session {return None}
-+                let packet=with_notice(with_progress(hud_packet(session,panel),progress),notice.as_deref(),Size::of(session)==Size::Full,menu);
-+                let sent=hud.send(&packet);
-+                NOTICE_SENT.store(sent&&notice.is_some(),Ordering::Release);
-+                SENT.store(sent && progress.is_some(), Ordering::Release);
-+                // Sending an update is not proof the helper has returned any pixels.
-+                // Keep the native counter available until a current surface arrives.
-+                if sent && (!crate::exclusive::active() || crate::desktop::hud_current()) {return None}
-                 prepare_corner(panel, output?)
-             }));
-             let ready = result.unwrap_or_else(|_| {
-@@ -923,6 +1102,63 @@ mod sampler {
-         use super::*;
-         use crate::framewarp::{OverlayStats, WarpState};
+ pub(crate) fn shown() -> bool {
+-    SHOWN.load(Ordering::Acquire) != 0
++    SHOWN.load(Ordering::Acquire) != 0 || crate::desktop::shown()
+ }
  
-+        #[test]
-+        fn alert_is_not_repeated_over_full_hud_or_menu(){
-+            let bar="F9\t1\t100\tfps=44\n";
-+            let n=Some("gpu/97/res");
-+            assert_eq!(with_notice(bar.into(),n,false,false),"F9\t1\t100\tfps=44\tnotice=gpu/97/res\n");
-+            assert_eq!(with_notice(bar.into(),n,true,false),bar);
-+            assert_eq!(with_notice(bar.into(),n,false,true),bar);
-+        }
-+
-+        #[test]
-+        fn progress_uses_the_same_channel_even_without_metrics() {
-+            let simple = "F9\t0\t100\n";
-+            assert_eq!(with_progress(simple.into(), None), simple);
-+            for kind in ["ram", "commit"] {
-+                let progress = Progress {
-+                    made: 8, total: 10, pressure: Some((kind, 2)), meter: true,
-+                    headline: "Loading shaders from cache...", detail: Some("Compiling missing shaders..."),
-+                };
-+                let msg = with_progress(simple.into(), Some(progress));
-+                assert_eq!(msg, format!("F9\t0\t100\tbuild=8/10\tphase=Loading shaders from cache...\tmeter=1\tdetail=Compiling missing shaders...\tpressure={kind}/2\n"));
-+            }
-+            for mode in 1..=3 {
-+                let packet = format!("F9\t{mode}\t125\tfps=42\n");
-+                let progress = Progress {
-+                    made: 3, total: 7, pressure: None, meter: false,
-+                    headline: "Checking shader cache...", detail: None,
-+                };
-+                assert_eq!(with_progress(packet, Some(progress)),
-+                           format!("F9\t{mode}\t125\tfps=42\tbuild=3/7\tphase=Checking shader cache...\tmeter=0\n"));
-+            }
-+        }
-+
-+        #[test]
-+        fn f9_transmits_actual_metrics_and_distinguishes_generation() {
-+            let rows = vec![
-+                Row { band: Band::Head, spans: vec![span(0, "30", Tone::Heading),
-+                    span(5, "(91)", Tone::Value), right("33.0 ms", Tone::Value)] },
-+                line("Render", "2560x1440 > 2560x1440", Tone::Value),
-+                line("1% low", rate_and_time(41.7), Tone::Value),
-+                Row { band: Band::Bars(vec![(0, Tone::Dim), (255, Tone::Value)]), spans: vec![] },
-+            ];
-+            let mut p = Panel { columns: COLUMNS, rows };
-+            for (n, expected) in [Size::Off,Size::Simple,Size::Simple,Size::Full,Size::Off,Size::Simple].into_iter().enumerate() {
-+                assert_eq!(Size::of(n as u32), expected);
-+            }
-+            assert!(hud_packet(1,&p).starts_with("F9\t1\t"));
-+            assert!(hud_packet(3,&p).starts_with("F9\t3\t"));
-+            let msg = hud_packet(2, &p);
-+            assert!(msg.starts_with("F9\t2\t"));
-+            assert!(msg.contains("\tfps=30\tfg=91\tms=33.0\tRender=2560x1440 > 2560x1440\t1% low=24 fps"));
-+            assert!(msg.ends_with("\tgraph=00ff\n"));
-+            assert!(!msg.contains("\tlimit="));
-+            assert!(hud_packet(3, &p).contains("\tlimit="));
-+            p.rows[0].spans.remove(1);
-+            assert!(!hud_packet(5, &p).contains("fg="));
-+        }
-+
-         #[test]
-         fn vram_rows_distinguish_target_from_dxgi_budget() {
-             let rows = vram_rows(10 << 30, Some(8 << 30), 9 << 30);
+ #[cfg(test)]
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index aa51488..3683278 100644
+index c90c19e..ab99fd8 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2507,7 +2507,18 @@ fn progress(baseline: ProgressCounts) {
+@@ -2558,7 +2558,19 @@ fn progress(baseline: ProgressCounts) {
              let state = (text, made, of, pressure);
              if visible && shown != Some(state) {
                  shown = Some(state);
--                crate::overlay::show_at_top(progress_panel(text, made, of, pressure));
 +                let workers = pressure.as_ref().map(|p| {
 +                    let kind = match p.resource {
 +                        super::MemoryLimit::Commit => "commit",
@@ -1738,65 +1911,44 @@ index aa51488..3683278 100644
 +                    made, total: of, pressure: workers,
 +                    headline: text.headline, detail: text.detail, meter: text.meter,
 +                };
-+                crate::overlay::show_at_top(progress_panel(text, made, of, pressure), progress);
+                 crate::overlay::show_progress(progress_panel(text, made, of, pressure));
++                crate::overlay::pc::progress(Some(progress));
              } else if !visible && shown.take().is_some() {
                  crate::overlay::hide_top();
              }
-diff --git a/crates/larp-gpu/src/planes.rs b/crates/larp-gpu/src/planes.rs
-index a645ee9..b691654 100644
---- a/crates/larp-gpu/src/planes.rs
-+++ b/crates/larp-gpu/src/planes.rs
-@@ -256,6 +256,14 @@ pub(crate) fn record(
-     plane: &ID3D12Resource,
-     viewed: DXGI_FORMAT,
-     blend: bool,
-+) -> bool {
-+    record_at(host,list,back,[0,0],size,format,plane,viewed,blend)
-+}
-+
-+#[allow(clippy::too_many_arguments)]
-+pub(crate) fn record_at(
-+    host:&crate::host::Host,list:&ID3D12GraphicsCommandList,back:&ID3D12Resource,
-+    origin:[u32;2],size:[u32;2],format:DXGI_FORMAT,plane:&ID3D12Resource,viewed:DXGI_FORMAT,blend:bool,
- ) -> bool {
-     let Some(pass) = pass(&host.device) else { return false };
-     let Some(pipeline) = pass.pipeline(&host.device, format, blend) else { return false };
-@@ -286,14 +294,15 @@ pub(crate) fn record(
-         list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
-         list.OMSetRenderTargets(1, Some(&target), false, None);
-         list.RSSetViewports(&[D3D12_VIEWPORT {
--            TopLeftX: 0.0,
--            TopLeftY: 0.0,
-+            TopLeftX: origin[0] as f32,
-+            TopLeftY: origin[1] as f32,
-             Width: size[0] as f32,
-             Height: size[1] as f32,
-             MinDepth: 0.0,
-             MaxDepth: 1.0,
-         }]);
--        list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: size[0] as i32, bottom: size[1] as i32 }]);
-+        list.RSSetScissorRects(&[RECT { left: origin[0] as i32, top: origin[1] as i32,
-+            right: (origin[0]+size[0]) as i32, bottom: (origin[1]+size[1]) as i32 }]);
-         list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
-         list.DrawInstanced(3, 1, 0, 0);
-     }
 diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
-index 9d95713..29adb87 100644
+index 8c82f56..b8a16fb 100644
 --- a/crates/larp-hle/src/modules/gameinput.rs
 +++ b/crates/larp-hle/src/modules/gameinput.rs
-@@ -534,8 +534,9 @@ fn menu_chord(pads: &[Option<PadState>; PADS], hid: Option<PadState>) -> bool {
+@@ -539,7 +539,9 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+ // Require both buttons on one routed pad. Report the held action just like
+ // F10 so the menu owns the rising edge and the hold after closing.
+ fn menu_chord(pads: &[Option<PadState>; PADS], hid: Option<PadState>) -> bool {
+-    pads.iter().chain([&hid]).flatten().any(|pad| pad.buttons & (VIEW | MENU) == (VIEW | MENU))
++    pads.iter().chain([&hid]).flatten().any(|pad| {
++        pad.buttons & MENU != 0 && pad.buttons & (VIEW | LEFT_SHOULDER) != 0
++    })
+ }
+ 
+ pub(crate) fn is_alt(vk: u8) -> bool {
+@@ -550,8 +552,14 @@ pub(crate) fn is_alt(vk: u8) -> bool {
  fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
      use crate::settings as menu;
-     // Virtual keys: F10, F7, the arrows, Enter, Escape, Tab, Page Up, Page Down.
+     // Virtual keys: F10, F7, the arrows, Enter, Escape, Delete, Page Up, Page Down.
 -    const KEYS: [(u8, u32); 11] = [
 -        (0x79, menu::TOGGLE),
 +    let binding = menu::hotkey();
++    // Keep Ctrl+F reserved until F lifts when F itself is the custom toggle.
++    thread_local! { static FIND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++    let finding = binding == b'F' && keys.iter().any(|k| k.virtual_key == b'F')
++        && (FIND.get() || (mnk::external_menu() && keys.iter().any(|k| matches!(k.virtual_key, 0x11 | 0xA2 | 0xA3))));
++    FIND.set(finding);
 +    let keys_for_menu = [
-+        (binding, menu::TOGGLE),
++        (binding, if finding { 0 } else { menu::TOGGLE }),
          (0x76, menu::FIRST_PERSON),
          (0x26, menu::UP),
          (0x28, menu::DOWN),
-@@ -556,11 +557,14 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
+@@ -573,7 +581,7 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
          (LEFT_SHOULDER, menu::PREV_PAGE),
          (RIGHT_SHOULDER, menu::NEXT_PAGE),
      ];
@@ -1805,14 +1957,46 @@ index 9d95713..29adb87 100644
          .iter()
          .filter(|(vk, _)| keys.iter().any(|k| k.virtual_key == *vk))
          .fold(0, |all, (_, action)| all | action);
+@@ -598,6 +606,9 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
+     }
+     held |= TAB.get().unwrap_or_default();
      held |= BUTTONS.iter().filter(|(bit, _)| pad.buttons & bit != 0).fold(0, |all, (_, action)| all | action);
-+    if pad.buttons & (LEFT_SHOULDER | MENU) == (LEFT_SHOULDER | MENU) {
++    if chord && pad.buttons & (LEFT_SHOULDER | MENU) == (LEFT_SHOULDER | MENU) {
 +        held = menu::TOGGLE;
 +    }
      // The left stick as a d-pad.
      for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT)] {
          if on {
-@@ -951,6 +955,66 @@ fn joined_input(mode: playstation::Mode, pads: &[Option<PadState>; PADS], hid: O
+@@ -641,6 +652,19 @@ fn menu_page_and_reset_shortcuts() {
+     assert_eq!(held(X, &[]), RESET);
+ }
+ 
++#[test]
++fn legacy_lb_menu_requires_one_pad_and_never_changes_pages() {
++    let mut pads = [None; PADS];
++    let pad = |buttons| Some(PadState { buttons, ..Default::default() });
++    pads[0] = pad(LEFT_SHOULDER);
++    pads[1] = pad(MENU);
++    assert!(!menu_chord(&pads, None));
++    let both = pad(LEFT_SHOULDER | MENU);
++    assert!(menu_chord(&pads, both));
++    pads[1] = both;
++    assert_eq!(menu_held(&both.unwrap(), &[], 0, menu_chord(&pads, None)), crate::settings::TOGGLE);
++}
++
+ #[test]
+ fn view_and_menu_have_the_same_toggle_edges_as_f10() {
+     use crate::settings::TOGGLE;
+@@ -770,7 +794,7 @@ fn menu_input(
+     let (taken, closing) = crate::settings::input_with_pad_ids(held, anything, &raw_vks, back.ids);
+     filter_menu_input(&mut pad, &mut keys, back.held, closing);
+     if chord && closing & crate::settings::TOGGLE != 0 {
+-        pad.buttons &= !(VIEW | MENU);
++        pad.buttons &= !(VIEW | MENU | LEFT_SHOULDER);
+     }
+     mnk::CLOSING_INPUTS.store(closing, Ordering::Release);
+     mnk::set_menu_open(taken);
+@@ -1021,6 +1045,66 @@ fn joined_input(mode: playstation::Mode, pads: &[Option<PadState>; PADS], hid: O
      }
  }
  
@@ -1879,7 +2063,7 @@ index 9d95713..29adb87 100644
  fn host_activity(pads: &[Option<PadState>; PADS], ps_slots: &[bool; PADS]) -> Option<LastInput> {
      let mut activity = None;
      for (pad, &is_ps) in pads.iter().zip(ps_slots) {
-@@ -1783,13 +1847,14 @@ impl Hub {
+@@ -1853,13 +1937,14 @@ impl Hub {
          larp_gpu::queue::on_present(stats::presented);
          let mut auto = AutoHid::default();
          let mut reports = Vec::new();
@@ -1896,7 +2080,7 @@ index 9d95713..29adb87 100644
              }
          });
          std::thread::spawn(move || {
-@@ -1832,14 +1897,20 @@ impl Hub {
+@@ -1902,14 +1987,20 @@ impl Hub {
      }
  
      /// Reads the host once; device callbacks run on the calling thread.
@@ -1904,14 +2088,14 @@ index 9d95713..29adb87 100644
 -        self.poll_with_gameplay(auto, reports, crate::mouselook::pad_gameplay);
 +    fn poll(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, inputs: &mut PromptActivity) {
 +        self.poll_inputs(auto, reports, inputs, crate::mouselook::pad_gameplay);
-     }
- 
--    fn poll_with_gameplay(
++    }
++
 +    #[cfg(test)]
 +    fn poll_with_gameplay(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, gameplay: impl FnOnce() -> bool) {
 +        self.poll_inputs(auto, reports, &mut PromptActivity::default(), gameplay);
-+    }
-+
+     }
+ 
+-    fn poll_with_gameplay(
 +    fn poll_inputs(
          &self,
          auto: &mut AutoHid,
@@ -1920,7 +2104,7 @@ index 9d95713..29adb87 100644
          gameplay: impl FnOnce() -> bool,
      ) {
          stats::poll_begins();
-@@ -1873,12 +1944,15 @@ impl Hub {
+@@ -1943,12 +2034,15 @@ impl Hub {
          }
          let activity = host_activity(&pads, &ps_slots);
          let physical_zero = pads[0];
@@ -1938,26 +2122,34 @@ index 9d95713..29adb87 100644
              menumouse::on_pad_activity();
              if !HOST_PAD_USED.load(Ordering::Relaxed) {
                  HOST_PAD_USED.store(true, Ordering::Relaxed);
-@@ -1896,9 +1970,6 @@ impl Hub {
+@@ -1964,16 +2058,13 @@ impl Hub {
+         } else {
+             Default::default()
          };
-         let chord = host_pad.buttons & (VIEW | MENU) == (VIEW | MENU) && menu_chord(&pads, hid_ps_pad);
-         let (pad, keys) = hotkeys_and_menu(host_pad, keys, back, chord);
+-        let chord = host_pad.buttons & (VIEW | MENU) == (VIEW | MENU) && menu_chord(&pads, hid_ps_pad);
++        let chord = host_pad.buttons & MENU != 0 && menu_chord(&pads, hid_ps_pad);
+         let was_open = mnk::menu_open();
+         let (pad, keys) = if !focused && crate::settings::suspend() {
+             (None, Vec::new())
+         } else {
+             hotkeys_and_menu(host_pad, keys, back, chord)
+         };
 -        // A full push at 25% no longer clears pressed()'s threshold. Use
 -        // the original reading for prompt arbitration even with keys held.
 -        let pad_pressed = pad.is_some_and(|p| p.pressed());
          let pad = pad.map(|raw| {
              let pad = sticks::shaped(raw, physical_zero, pads[0], gameplay);
              if larp_gpu::framewarp::active() {
-@@ -1907,7 +1978,7 @@ impl Hub {
+@@ -1982,7 +2073,7 @@ impl Hub {
              larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
              pad
          });
 -        let events = self.state().poll(&self.devices, pad, pad_pressed, keys);
 +        let events = self.state().poll(&self.devices, pad, keys);
-         stats::polled();
-         self.deliver(events);
-     }
-@@ -1954,7 +2025,6 @@ impl State {
+         if was_open != mnk::menu_open() {
+             // The look has now released or reclaimed the mouse, even if it hasn't moved.
+             mnk::refresh_cursor();
+@@ -2033,7 +2124,6 @@ impl State {
          &mut self,
          devices: &[Device; DEVICES],
          pad: Option<PadState>,
@@ -1965,21 +2157,47 @@ index 9d95713..29adb87 100644
          keys: Vec<KeyState>,
      ) -> Vec<Event> {
          let now = now();
-@@ -1976,9 +2046,6 @@ impl State {
+@@ -2055,9 +2145,6 @@ impl State {
              None if HOST_PAD_USED.load(Ordering::Relaxed) => (PadState::default(), false),
              None => (fallback(&keys), false),
          };
 -        if !pad_pressed && (!keys.is_empty() || typed.pressed()) {
 -            note_input(LastInput::KeyboardMouse);
 -        }
-         let typed = self.taps.poll(typed, retain_taps, now);
-         self.update(devices, PAD, Some(Value::Pad(with_keys(pad, &typed))), now, &mut events);
-         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
+         // Compare the title's keys after F10 and pipeline filtering, before
+         // storing this poll. A retained virtual pad tap is not a new key.
+         let previous = match self.slots[KEYBOARD].history.back().map(|r| &r.value) {
 diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
-index 7dfca2e..0983f6d 100644
+index 2d822f2..8bbd374 100644
 --- a/crates/larp-hle/src/modules/gameinput/mnk.rs
 +++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
-@@ -228,6 +228,8 @@ const WHEEL_QUEUE_MAX: usize = 16;
+@@ -34,12 +34,24 @@ use crate::vehicle::{AutoCenterMode, Seat};
+ 
+ /// F10 owns input, including the poll that consumes the closing press.
+ pub(super) static MENU_OPEN: AtomicBool = AtomicBool::new(false);
++static EXTERNAL_MENU: AtomicBool = AtomicBool::new(false);
++
++/// The helper owns pointer events in WPF and in the embedded fullscreen view.
++/// Keep the stock input child and capture for the built-in fallback only.
++pub(crate) fn set_external_menu(active: bool) {
++    EXTERNAL_MENU.store(active, Release);
++}
++
++pub(super) fn external_menu() -> bool {
++    EXTERNAL_MENU.load(Acquire)
++}
++
+ // Native actions poll virtual keys separately from GameInput's filtered list.
+ pub(crate) static CLOSING_INPUTS: AtomicU32 = AtomicU32::new(0);
+ 
+ pub(crate) fn closing_key(vk: u8, closing: u32) -> bool {
+     match vk {
+-        0x79 => closing & crate::settings::TOGGLE != 0,
++        key if closing & crate::settings::TOGGLE != 0 && key == crate::settings::hotkey() => true,
+         0x1b => closing & crate::settings::BACK != 0,
+         _ => false,
+     }
+@@ -230,6 +242,8 @@ const WHEEL_QUEUE_MAX: usize = 16;
  /// another.
  #[derive(Default)]
  struct Wheel {
@@ -1988,7 +2206,7 @@ index 7dfca2e..0983f6d 100644
      /// Delta short of a whole notch.
      rest: i32,
      queue: VecDeque<u8>,
-@@ -238,6 +240,12 @@ struct Wheel {
+@@ -240,6 +254,12 @@ struct Wheel {
  }
  
  impl Wheel {
@@ -2001,7 +2219,7 @@ index 7dfca2e..0983f6d 100644
      /// A delta (positive: up); a turn the other way drops what was left.
      fn scroll(&mut self, delta: i32) {
          if delta != 0 && self.rest != 0 && (delta < 0) != (self.rest < 0) {
-@@ -281,9 +289,18 @@ fn wheel() -> MutexGuard<'static, Wheel> {
+@@ -283,9 +303,18 @@ fn wheel() -> MutexGuard<'static, Wheel> {
  /// A `WM_MOUSEWHEEL` delta from the window procedure: counted while mouse
  /// and keyboard is on, the window has the focus and F10 is closed.
  pub(crate) fn wheel_scroll(hwnd: HWND, delta: i32) {
@@ -2022,7 +2240,7 @@ index 7dfca2e..0983f6d 100644
      }
  }
  
-@@ -904,14 +921,49 @@ fn upsert_ini_key(text: &str, key_name: &str, aliases: &[&str], value: &str) ->
+@@ -1010,14 +1039,49 @@ fn upsert_ini_key(text: &str, key_name: &str, aliases: &[&str], value: &str) ->
  }
  
  fn save_atomic(path: &Path, text: &str) -> std::io::Result<()> {
@@ -2075,7 +2293,7 @@ index 7dfca2e..0983f6d 100644
  }
  
  fn parse(file: &str) -> Result<Bindings, String> {
-@@ -1294,6 +1346,12 @@ fn fallback_base() -> Option<PathBuf> {
+@@ -1402,6 +1466,12 @@ fn fallback_base() -> Option<PathBuf> {
  fn configured_path() -> (PathBuf, bool) {
      let env_path = std::env::var_os("LARP_MNK_BINDINGS").map(PathBuf::from);
      let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
@@ -2088,7 +2306,7 @@ index 7dfca2e..0983f6d 100644
      resolve_bindings_path(env_path, exe_dir.as_deref(), fallback_base().as_deref())
  }
  
-@@ -1484,20 +1542,21 @@ fn watch_bindings() {
+@@ -1594,20 +1664,21 @@ fn watch_bindings() {
  fn save_edit(edit: impl FnOnce(&str) -> Result<String, String>) -> Result<PathBuf, String> {
      let live = store().ok_or("bindings.ini not active")?;
      let mut raw = live.raw_text.lock().unwrap_or_else(|e| e.into_inner());
@@ -2117,7 +2335,7 @@ index 7dfca2e..0983f6d 100644
      live.publish(&mut raw, text, bindings);
      Ok(live.path.clone())
  }
-@@ -1542,6 +1601,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
+@@ -1657,6 +1728,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
          return Vec::new();
      };
      larp_game::prompts::use_driving_keys(driving_keys_of(&b));
@@ -2125,7 +2343,7 @@ index 7dfca2e..0983f6d 100644
      bound_keys_of(&b)
  }
  
-@@ -1564,6 +1624,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
+@@ -1679,6 +1751,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      KeyCapLayout::foot(|source| layout.source(source))
  }
  
@@ -2156,7 +2374,7 @@ index 7dfca2e..0983f6d 100644
  fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      // Boats free the handbrake binding. If it becomes the first usable fire
      // key, reuse its prebuilt cap at the actual fire destination.
-@@ -1688,6 +1772,49 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
+@@ -1803,6 +1899,49 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
      store().map(|live| live.path.clone())
  }
  
@@ -2206,7 +2424,7 @@ index 7dfca2e..0983f6d 100644
  pub(crate) fn aim_sensitivity() -> f32 {
      load_bindings()
          .and_then(|b| b.aim.sensitivity)
-@@ -2506,7 +2633,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2628,7 +2767,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
      let now = Instant::now();
      static START: OnceLock<Instant> = OnceLock::new();
      let ms = now.duration_since(*START.get_or_init(|| now)).as_millis() as u64;
@@ -2219,7 +2437,7 @@ index 7dfca2e..0983f6d 100644
      let held = |vk: u8| match vk {
          _ if ui != UiMode::None && (is_mouse_button(vk) || vk == WHEEL_UP || vk == WHEEL_DOWN) => false,
          WHEEL_UP | WHEEL_DOWN => wheel_key == Some(vk),
-@@ -2643,12 +2774,36 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2765,12 +2908,36 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
          larp_game::prompts::KeyCapLayout::default()
      };
      caps.show();
@@ -2258,7 +2476,7 @@ index 7dfca2e..0983f6d 100644
          keys,
          seat,
          cinematic,
-@@ -2659,9 +2814,32 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -2781,9 +2948,32 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
          m.stick,
          gameplay_controls,
      );
@@ -2291,7 +2509,7 @@ index 7dfca2e..0983f6d 100644
  
  /// The poll reports Shift, Ctrl and Alt by side only (`0xA0`..=`0xA5`).
  /// Each generic modifier (`0x10`..=`0x12`) matches either physical key.
-@@ -2679,6 +2857,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
+@@ -2801,6 +2991,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
      keys.iter().any(|k| sides.contains(&k.virtual_key))
  }
  
@@ -2306,15 +2524,46 @@ index 7dfca2e..0983f6d 100644
  /// A sprint click starts this long after the player starts moving (the
  /// stick already pushed when the game sees it in), and holds this long.
  const SPRINT_DELAY: Duration = Duration::from_millis(60);
-@@ -2982,6 +3168,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+@@ -3168,7 +3366,7 @@ fn sync_menu_cursor(hwnd: HWND) {
+             kb::ReleaseCapture();
          }
-         wm::WM_KILLFOCUS => {
-             LATCHED.lose_focus();
-+            *wheel() = Wheel::default();
-             crate::mouselook::clear_motion();
-             crate::native_actions::clear_wheel();
+         let mouse = crate::mouselook::truekeys_mouse();
+-        if child.is_null() && (mouse.is_some() || crate::modules::lifecycle::title_subclassed(hwnd)) {
++        if !external_menu() && child.is_null() && (mouse.is_some() || crate::modules::lifecycle::title_subclassed(hwnd)) {
+             child = create_menu_child(hwnd);
          }
-@@ -3180,13 +3367,14 @@ mod tests {
+         if !child.is_null() {
+@@ -3216,6 +3414,12 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
+             menu_arrow();
+             return Some(1);
+         }
++        wm::WM_MOUSEWHEEL if external_menu() => {
++            if pointer::foreground() == Some(hwnd) {
++                crate::settings::scroll(i32::from((wparam >> 16) as u16 as i16));
++            }
++        }
++        wm::WM_MOUSEMOVE if external_menu() => {}
+         wm::WM_MOUSEMOVE | wm::WM_MOUSEWHEEL => pointer::window_message(hwnd, message, wparam, lparam),
+         wm::WM_MOUSEHWHEEL => {}
+         _ => {
+@@ -3225,7 +3429,7 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
+             } else {
+                 SWALLOWED.fetch_and(!(1 << vk), Relaxed);
+             }
+-            if vk == 1 {
++            if vk == 1 && !external_menu() {
+                 pointer::window_message(hwnd, message, wparam, lparam);
+             }
+             // A handled X button message returns TRUE.
+@@ -3277,6 +3481,7 @@ pub(crate) fn window_message(hwnd: *mut std::ffi::c_void, message: u32, wparam:
+         PAD_CURSOR_HIDDEN.store(false, Relaxed);
+         super::menumouse::cancel();
+         LATCHED.lose_focus();
++        *wheel() = Wheel::default();
+         crate::mouselook::clear_motion();
+         crate::native_actions::clear_wheel();
+     }
+@@ -3572,13 +3777,14 @@ mod tests {
          assert!(!saved.contains("AutoPadLayout"));
          // Block the atomic save and check that neither the live hook nor the
          // thread-local cache sees the failed edit.
@@ -2332,7 +2581,7 @@ index 7dfca2e..0983f6d 100644
          assert!(result.is_err());
          assert!(step.is_err());
          assert_eq!(aim_sensitivity(), 0.0014);
-@@ -3283,6 +3471,69 @@ mod tests {
+@@ -3675,6 +3881,69 @@ mod tests {
          .expect("stock bindings parse")
      }
  
@@ -2402,20 +2651,32 @@ index 7dfca2e..0983f6d 100644
      #[test]
      fn radio_skips_automatic_stick_routes_but_keeps_manual_control() {
          for wheel in [false, true] {
+diff --git a/crates/larp-hle/src/native_actions.rs b/crates/larp-hle/src/native_actions.rs
+index e362b39..e177e0a 100644
+--- a/crates/larp-hle/src/native_actions.rs
++++ b/crates/larp-hle/src/native_actions.rs
+@@ -1771,7 +1771,7 @@ fn our_window_in_front() -> bool {
+ fn vk_down(vk: u8) -> bool {
+     match vk {
+         0 => false,
+-        0x79 | 0x1b if mnk::closing_key(vk, mnk::CLOSING_INPUTS.load(Ordering::Acquire)) => false,
++        _ if mnk::closing_key(vk, mnk::CLOSING_INPUTS.load(Ordering::Acquire)) => false,
+         _ if mnk::is_mouse_button(vk) => mnk::mouse_button_held(vk, 0),
+         // Generic Shift / Ctrl / Alt match either left or right side.
+         0x10 => unsafe { GetAsyncKeyState(0xA0) < 0 || GetAsyncKeyState(0xA1) < 0 },
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index 276f768..fab57ad 100644
+index c321e01..73b0837 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
-@@ -27,7 +27,9 @@
- //! the menu (`larp_game::settings::Setting::at_launch`).
+@@ -28,6 +28,8 @@
  
  mod file;
-+pub mod experiments;
  mod menu;
++pub mod experiments;
 +pub(crate) use menu::modern::{hotkey, scroll};
+ mod panels;
  
  use std::path::{Path, PathBuf};
- use std::sync::Mutex;
 diff --git a/crates/larp-hle/src/settings/experiments.rs b/crates/larp-hle/src/settings/experiments.rs
 new file mode 100644
 index 0000000..4f243e5
@@ -2609,85 +2870,244 @@ index 0000000..4f243e5
 +    }
 +}
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 299c399..ab46cee 100644
+index 17abe62..2127f70 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
-@@ -6,6 +6,9 @@
- //! can delay handoff only briefly. Drawn by `larp_gpu::overlay`.
+@@ -2,6 +2,15 @@
+ //! Keyboard, pad and pointer all operate on the same selected catalog item.
  
- mod fov;
+ mod catalog;
 +pub(crate) mod modern;
 +mod presets;
 +mod ru;
- 
- use std::time::{Duration, Instant};
- 
-@@ -93,7 +96,13 @@ enum ControlRow {
- 
- fn control_rows(s: &State) -> Vec<ControlRow> {
-     let mut rows: Vec<_> = on_page(s, CONTROLS_PAGE).into_iter().map(ControlRow::PadSetting).collect();
--    rows.extend([
-+    rows.extend(keyboard_rows());
-+    rows
-+}
-+
-+// Keep c0..c48 stable. Pad options already use the native settings IDs.
-+fn keyboard_rows() -> Vec<ControlRow> {
-+    let mut rows = vec![
-         ControlRow::AimSensitivity,
-         ControlRow::StickSensitivity,
-         ControlRow::InvertY,
-@@ -104,7 +113,7 @@ fn control_rows(s: &State) -> Vec<ControlRow> {
-         ControlRow::WheelWeaponSwitch,
-         ControlRow::AutoPadLayout,
-         ControlRow::PromptStyle,
--    ]);
-+    ];
-     for i in 0..mnk::CONTROLS.len() {
-         rows.push(ControlRow::Bind(i));
-     }
-@@ -151,6 +160,7 @@ struct CloseHold {
++use super::Pick;
++use controls::Id as ControlRow;
++use change::{apply_saved_choice,change};
++use crate::modules::gameinput::mnk;
++use larp_game::settings::When;
++use crate::settings::state;
+ mod change;
+ mod controls;
+ mod framegen;
+@@ -90,6 +99,7 @@ struct Pending {
  
  #[derive(Default)]
  pub(super) struct Menu {
 +    desktop: modern::Session,
      open: bool,
      page: usize,
-     /// Per page: the option the cursor is on and the first one shown.
-@@ -281,6 +291,11 @@ fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) -> bool {
-     }
-     s.menu.held = held;
- 
-+    // Use the same input edges and per-device close handling as the native menu.
-+    if let Some(taken) = modern::poll(s, held, pressed, raw_vks) {
-+        return taken;
-+    }
+     positions: [Position; Tab::ALL.len()],
+@@ -215,3 +225,31 @@ pub(crate) fn first_binding_row() -> usize {
+     catalog::groups(Tab::KeyBindings).iter().flat_map(|g| g.items)
+         .position(|&item| item == Item::Control(Id::Bind(0))).unwrap()
+ }
 +
-     // F10 is reserved even while waiting for Enter/A to go up or capturing
-     // a new binding. Neither a stuck key nor a simultaneous click can trap it.
-     if pressed & TOGGLE != 0 {
-@@ -741,6 +756,12 @@ fn change(s: &mut State, o: usize, to: Pick) {
++// The WPF message protocol numbers choices from 1, reserving 0 for default.
++fn index(choice:Pick)->usize { choice.map_or(0, |i|i+1) }
++fn pick(value:usize)->Pick { value.checked_sub(1) }
++fn hidden(def:&larp_game::settings::Setting,n:usize)->bool {
++    pick(n).is_some_and(|i|i>=def.choices.len()||change::hidden(def,i))
++}
++
++// Preserve the published c0..c48 IDs, independent of upstream tab order.
++fn keyboard_rows() -> Vec<ControlRow> {
++    let mut rows = vec![
++        ControlRow::AimSensitivity,
++        ControlRow::StickSensitivity,
++        ControlRow::InvertY,
++        ControlRow::SprintMode,
++        ControlRow::KeyboardDriving,
++        ControlRow::VehicleAutoCenter,
++        ControlRow::NativeActions,
++        ControlRow::WheelWeaponSwitch,
++        ControlRow::AutoPadLayout,
++        ControlRow::PromptStyle,
++    ];
++    for i in 0..mnk::CONTROLS.len() {
++        rows.push(ControlRow::Bind(i));
++    }
++    rows.push(ControlRow::ResetDefaults);
++    rows
++}
+diff --git a/crates/larp-hle/src/settings/menu/change.rs b/crates/larp-hle/src/settings/menu/change.rs
+index b5ffebd..503d9ea 100644
+--- a/crates/larp-hle/src/settings/menu/change.rs
++++ b/crates/larp-hle/src/settings/menu/change.rs
+@@ -27,7 +27,7 @@ pub(super) fn default_value(s: &State, opt: &Opt) -> Option<f64> {
+     }
+ }
+ 
+-fn hidden(def: &Setting, index: usize) -> bool {
++pub(super) fn hidden(def: &Setting, index: usize) -> bool {
+     def.target == Target::UpscalerScale && def.choices[index].value == 1.0 && !larp_gpu::dlss::native_available()
+ }
+ 
+@@ -186,7 +186,12 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
          tracing::warn!(path = %s.path.display(), %e, "settings: menu choice not saved");
          return;
      }
-+    apply_saved_choice(s, o, to, was);
+-    opt.wanted = to;
++    apply_saved_choice(s,o,to,was);
 +}
 +
-+fn apply_saved_choice(s: &mut State, o: usize, to: Pick, was: String) {
-+    let opt = &mut s.opts[o];
-+    let def = opt.def;
-     opt.wanted = to;
-     let saved = format!("written to {}", s.path.display());
-     let when = match opt.when(s.live) {
++pub(super) fn apply_saved_choice(s:&mut State,o:usize,to:Pick,was:String) {
++    let def=s.opts[o].def;
++    s.opts[o].wanted=to;
+     let report = framegen::report(s, def.key);
+     let opt = &mut s.opts[o];
+     let label = catalog::words(def.key).label;
+diff --git a/crates/larp-hle/src/settings/menu/controls.rs b/crates/larp-hle/src/settings/menu/controls.rs
+index f4fcb1b..24eb710 100644
+--- a/crates/larp-hle/src/settings/menu/controls.rs
++++ b/crates/larp-hle/src/settings/menu/controls.rs
+@@ -468,10 +468,12 @@ mod tests {
+             assert_eq!(value, "0.00153");
+             assert_eq!(fs::read_to_string(path).unwrap(), ini);
+ 
+-            let blocker = path.with_extension("ini.new");
+-            fs::create_dir(&blocker).unwrap();
++            // The profile writer uses a unique temporary path. Lock the target.
++            use std::os::windows::fs::OpenOptionsExt;
++            let hold = fs::OpenOptions::new().read(true).share_mode(3).open(path).unwrap();
+             assert!(reset(Id::AimSensitivity).is_err());
+-            fs::remove_dir(blocker).unwrap();
++            drop(hold);
++            assert_eq!(fs::read_to_string(path).unwrap(),ini);
+             assert_eq!(mnk::aim_sensitivity(), 0.00153);
+             fs::write(path, "MoveUp = bad key").unwrap();
+             assert!(apply(Id::InvertY, 1).is_err());
+diff --git a/crates/larp-hle/src/settings/menu/framegen.rs b/crates/larp-hle/src/settings/menu/framegen.rs
+index 3345bf3..54aeb70 100644
+--- a/crates/larp-hle/src/settings/menu/framegen.rs
++++ b/crates/larp-hle/src/settings/menu/framegen.rs
+@@ -216,6 +216,61 @@ fn blocked(live: &Live, backend: Backend, why: Blocked) -> Report {
+     Report::blocked(tag, applies, reason(backend, why) + &instead)
+ }
+ 
++
++/// Live values for the desktop panel. Never infer the running rate from a saved request.
++pub(super) fn desktop_packet(s: &State) -> String {
++    use std::fmt::Write as _;
++    let live=&s.menu.frame_gen;
++    let running=live.running.map_or_else(String::new,|(b,n)|format!("{} {n}×", b.name()));
++    let auto=live.auto.map_or("",Backend::name);
++    let list=live.ready().map(Backend::name).collect::<Vec<_>>().join(", ");
++    let mut out=format!("FG\t{running}\t{list}\t{auto}");
++    for key in [MULTIPLIER,GENERATOR] {
++        let report=report(s,key);
++        let en=report.notice.as_deref().unwrap_or("");
++        let ru=desktop_hint(s,&report);
++        let _=write!(out,"\t{}\t{}",modern::clean(&ru),modern::clean(en));
++    }
++    out
++}
++
++fn desktop_hint(s:&State,report:&Report)->String{
++    let live=&s.menu.frame_gen;
++    let Some(c)=choice(s) else{return String::new()};
++    if report.notice.is_none(){return String::new()}
++    let wanted=c.saved.or(live.auto).unwrap_or_else(||{
++        if matches!(live.of(Backend::Dlss),Err(Blocked::RequiresNvidia)){Backend::Fsr}else{Backend::Dlss}
++    });
++    let name=wanted.name();
++    if let Some(max)=report.tag.as_deref().and_then(|t|t.strip_suffix("x maximum")){
++        let mut tip=format!("Максимум {max}× для {name}.");
++        if let Some(alt)=live.ready().find(|&b| b!=wanted && live.of(b).is_ok_and(|cap|cap.known && cap.most>=c.rate)){
++            tip.push_str(&format!(" Для {}× выбери {}.",c.rate,alt.name()));
++        }else if wanted==Backend::Dlss && live.dlss_stack==DlssStack::Native && max=="2"{
++            tip.push_str(" На RTX 40 для 3× и 4× включи разблокировку генерации в лаунчере и перезапусти игру.");
++        }
++        return tip;
++    }
++    if report.tag.as_deref()==Some("Not running"){
++        return "Включи масштабирование DLSS, FSR или XeSS.".into()
++    }
++    let mut text=match live.of(wanted){
++        Err(Blocked::Startup|Blocked::XessChosen) => format!("Для перехода на {name} перезапусти игру."),
++        Err(Blocked::NeedsUnlock) => "Для RTX 20 и 30 включи разблокировку генерации или DLSS INT8 в лаунчере и перезапусти игру.".into(),
++        Err(Blocked::NotInstalled) => format!("Генератор {name} не установлен. Установи компонент в лаунчере и перезапусти игру."),
++        Err(Blocked::RequiresNvidia) => format!("{name} требует видеокарту NVIDIA RTX."),
++        Err(Blocked::Stopped) => format!("{name} остановлен после ошибок. Перезапусти игру."),
++        Err(Blocked::NoUpscaler) => "Включи масштабирование DLSS, FSR или XeSS и перезапусти игру.".into(),
++        Err(Blocked::GameBuild) => "Эта сборка игры не поддерживает генерацию кадров.".into(),
++        Err(Blocked::Unsupported(_)) => format!("{name} недоступен в текущей конфигурации."),
++        Ok(_) => "Смена генератора завершится после перезапуска игры.".into(),
++    };
++    if let Some(alt)=live.ready().find(|&b|b!=wanted){
++        text.push_str(&format!(" Сейчас доступен {}.",alt.name()));
++    }
++    text
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/crates/larp-hle/src/settings/menu/input.rs b/crates/larp-hle/src/settings/menu/input.rs
+index 71289a6..3693e58 100644
+--- a/crates/larp-hle/src/settings/menu/input.rs
++++ b/crates/larp-hle/src/settings/menu/input.rs
+@@ -53,7 +53,9 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
+ /// takes no input. False if it is closed.
+ pub(crate) fn suspend() -> bool {
+     let mut guard = state();
+-    let Some(s) = guard.as_mut().filter(|s| s.menu.open) else { return false };
++    let Some(s) = guard.as_mut() else { return false };
++    if modern::suspend(s){return true}
++    if !s.menu.open {return false}
+     suspend_at(s, Instant::now());
+     true
+ }
+@@ -103,6 +105,8 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8],
+     }
+     s.menu.held = held;
+ 
++    if let Some(taken)=modern::poll(s,held,pressed,raw_vks){return taken}
++
+     // F10 always wins, even during the release wait or a simultaneous click.
+     if pressed & TOGGLE != 0 {
+         if s.menu.open {
 diff --git a/crates/larp-hle/src/settings/menu/modern.rs b/crates/larp-hle/src/settings/menu/modern.rs
 new file mode 100644
-index 0000000..41be0ca
+index 0000000..ed11260
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/modern.rs
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,1051 @@
 +//! Modern menu. The companion draws the panel; only the normal settings
 +//! thread accepts edits. The renderer never receives a file path to write.
 +use super::*;
++use larp_game::settings::Target;
++use controls::{count as control_choice_count,index as control_current_idx};
++
++fn control_choice_text(row: ControlRow, idx: usize) -> String {
++    use larp_overlay::settings::Control;
++    match row {
++        Id::SprintMode=>mnk::SprintMode::ALL[idx].as_str().to_owned(),
++        Id::PromptStyle=>mnk::PromptMode::ALL[idx].as_str().to_owned(),
++        Id::VehicleAutoCenter=>["off","auto (1.5s)","on"][idx].to_owned(),
++        _=>match controls::control(row,Some(idx),false) {
++            Control::Slider{value,..}|Control::Stepper{value,..}=>value,
++            Control::Switch(on)=>if on{"on"}else{"off"}.into(),
++            _=>String::new()
++        }
++    }
++}
++
++pub(super) fn suspend(s:&mut State)->bool{
++    if !s.menu.desktop.open{return false}
++    s.menu.held=!0;
++    let d=&mut s.menu.desktop;
++    d.repeat=None;
++    d.wait_release=true;
++    d.find_held=false;
++    if d.recording.take().is_some(){
++        d.capture=None;
++        mnk::set_capturing_rebind(false);
++        send(s,snapshot(s));
++    }
++    WHEEL.store(0,Relaxed);
++    true
++}
++
 +use super::super::experiments;
 +use std::io::{BufReader, Write};
 +use larp_gpu::exclusive;
@@ -2762,9 +3182,32 @@ index 0000000..41be0ca
 +        assert!(data.contains("First-person FOV"));
 +        assert!(data.contains("Performance overlay size"));
 +        assert!(data.contains("Генератор кадров"));
++        assert!(data.contains("|5=120\t") && data.contains("|3=NIS\t"));
++        for field in ["menu_scale","overlay_opacity","panel_position"]{
++            assert!(!data.contains(&format!("\t{field}\t")));
++        }
++        let pos=|k:&str|s.opts.iter().position(|o|o.def.key==k).unwrap();
++        let fg=pos("frame_generation");
++        let engine=pos("frame_generator");
++        let sharp=pos("upscaler_sharpener");
++        let cap=pos("frame_rate");
++        use larp_gpu::dlssfg::{Backend,Cap,Blocked,Live};
++        let available=|n| Ok(Cap{most:n,known:true});
++        s.menu.frame_gen=Live{running:Some((Backend::Fsr,2)),auto:Some(Backend::Dlss),upscaling:true,
++            generators:[available(4),available(2),Err(Blocked::NotInstalled)],..Live::default()};
++        set(s,&format!("g{engine}"),2);
++        set(s,&format!("g{fg}"),3);
++        let packet=framegen::desktop_packet(s);
++        assert!(packet.starts_with("FG\tFSR 2×\tDLSS, FSR\tDLSS\t") && packet.contains("Максимум 2×") && packet.contains("FSR supports up to 2x"),"{packet}");
++        assert_eq!(packet.split('\t').count(),8);
++        set(s,&format!("g{sharp}"),3);
++        set(s,&format!("g{cap}"),5);
++        assert_eq!(s.opts[sharp].wanted,Some(2));
++        assert_eq!(s.opts[cap].wanted,Some(4));
++
 +        assert_eq!(
 +            data.lines().filter(|x| x.starts_with("ROW\t")).count(),
-+            s.opts.len() + keyboard_rows().len() - 1 + experiments::COUNT
++            s.opts.iter().filter(|o|!local_design(o.def.key)).count() + keyboard_rows().len() - 1 + experiments::COUNT
 +        );
 +        std::fs::write(dir.join("menu.tsv"), data).unwrap();
 +        let idx = s
@@ -2834,6 +3277,7 @@ index 0000000..41be0ca
 +    seen_bindings: u64,
 +    nr_checked: Option<Instant>,
 +    nr_status: String,
++    fg_status: String,
 +    trial: Option<Trial>,
 +    inframe: bool,
 +    no_panel_since: Option<Instant>,
@@ -2886,9 +3330,11 @@ index 0000000..41be0ca
 +    }
 +}
 +
-+fn clean(s: &str) -> String {
++pub(super) fn clean(s: &str) -> String {
 +    s.replace(['\n', '\r', '\t', '|'], " ")
 +}
++
++pub(super) fn local_design(key:&str)->bool{matches!(key,"panel_position"|"overlay_opacity"|"menu_scale")}
 +
 +fn category(key: &str) -> u8 {
 +    if ru::setting(key).is_none() {
@@ -2953,7 +3399,7 @@ index 0000000..41be0ca
 +
 +fn control_info(row: ControlRow) -> (&'static str, &'static str) {
 +    match row {
-+        ControlRow::PadSetting(_) => unreachable!("pad options have native IDs"),
++        
 +        ControlRow::AimSensitivity => (
 +            "Чувствительность мыши",
 +            "Точность движения прицела. Клавиши [ и ] меняют чувствительность во время игры.",
@@ -3003,6 +3449,7 @@ index 0000000..41be0ca
 +    match text {
 +        "off" => "Off".into(), "on" => "On".into(), "keys" => "Keyboard".into(),
 +        "playstation" => "PlayStation".into(), "xbox" => "Xbox".into(),
++        "nis"=>"NIS".into(), "rcas"=>"RCAS".into(), "cas"=>"CAS".into(),
 +        "dlss" => "DLSS".into(), "fsr" => "FSR".into(), "xess" => "XeSS".into(),
 +        "title" => "Game default".into(), "default" | "auto" => "Auto".into(),
 +        "Game Default (TAAU)" => "Off (TAAU)".into(),
@@ -3016,6 +3463,7 @@ index 0000000..41be0ca
 +    experiments::rows(&mut out,true);
 +    for (i, opt) in s.opts.iter().enumerate() {
 +        let def = opt.def;
++        if local_design(def.key){continue}
 +        if def.target==Target::FrameWarp {
 +            let missing=larp_gpu::framewarp::latewarp_dll_path().is_none();
 +            if missing && opt.wanted!=Some(1) {
@@ -3189,7 +3637,7 @@ index 0000000..41be0ca
 +                choices,
 +            )
 +        };
-+        let (en_title,_,_,en_help)=control_row_view(s,row);
++        let (en_title,en_help)=controls::words(row);
 +        let en_choices=if let ControlRow::Bind(n)=row {
 +            format!("0={}", clean(&mnk::format_binding(mnk::CONTROLS[n].key)))
 +        }else{
@@ -3258,7 +3706,7 @@ index 0000000..41be0ca
 +            s.menu.desktop.recording = Some(i);
 +            s.menu.desktop.wait_release = true;
 +        } else if value < control_choice_count(row) {
-+            apply_control_choice(s, row, value);
++            if let Err(e)=controls::apply(row,value){send(s,format!("NOTE\t{}",clean(&e)));}
 +        }
 +    }
 +}
@@ -3274,7 +3722,8 @@ index 0000000..41be0ca
 +    s.menu.desktop.recording = None;
 +    s.menu.desktop.repeat = None;
 +    s.menu.desktop.capture=None;
-+    close_with(s, BACK_SOURCES | TOGGLE);
++    mnk::set_external_menu(false);
++    input::close(s, BACK_SOURCES | TOGGLE, Instant::now());
 +    mnk::set_capturing_rebind(false);
 +    WHEEL.store(0, Relaxed);
 +}
@@ -3293,7 +3742,7 @@ index 0000000..41be0ca
 +    if s.menu.desktop.wait_release {
 +        if held & CONFIRM == 0 {
 +            s.menu.desktop.wait_release = false;
-+            s.menu.desktop.capture=Some(Rebind{control_idx:which,wait_release:false,ignored:keys.to_vec()});
++            s.menu.desktop.capture=Some(Rebind{control_idx:which,wait_release:false,ignored:keys.to_vec(),pending_alt:None});
 +            let _ = mnk::take_rebind_mouse_vk();
 +            mnk::set_capturing_rebind(which != usize::MAX);
 +        }
@@ -3374,7 +3823,7 @@ index 0000000..41be0ca
 +}
 +
 +pub(super) fn poll(s: &mut State, held: u32, pressed: u32, keys: &[u8]) -> Option<bool> {
-+    if s.menu.desktop.fallback || s.menu.open {
++    if s.menu.desktop.fallback || s.menu.open || (cfg!(test) && std::env::var_os("VODKA_DESKTOP_TEST").is_none()) {
 +        return None;
 +    }
 +
@@ -3411,6 +3860,7 @@ index 0000000..41be0ca
 +            }
 +        }
 +        s.menu.desktop.open = true;
++        mnk::set_external_menu(true);
 +        larp_gpu::overlay::pc_menu_open(true);
 +        s.menu.desktop.wait_release = false;
 +        s.menu.swallow = None;
@@ -3440,7 +3890,8 @@ index 0000000..41be0ca
 +                s.menu.desktop.fallback = true;
 +                s.menu.open = true;
 +                s.menu.held = held;
-+                show(s);
++                pointer::set_open(true);
++                view::refresh(s,Instant::now(),true);
 +                return Some(true);
 +            }
 +        };
@@ -3531,7 +3982,7 @@ index 0000000..41be0ca
 +                            let d = s.opts[i].def;
 +                            if !d.at_launch()
 +                                && (!d.ini_only()||d.target==Target::FrameWarp)
-+                                && category(d.key) == page
++                                && !local_design(d.key) && category(d.key) == page
 +                                && s.opts[i].env.is_none()
 +                                && s.opts[i].wanted.is_some()
 +                            {
@@ -3660,6 +4111,12 @@ index 0000000..41be0ca
 +    if !force && s.menu.desktop.nr_checked.is_some_and(|t|t.elapsed()<Duration::from_millis(450)){return}
 +    s.menu.desktop.nr_checked=Some(Instant::now());
 +    send(s,larp_gpu::overlay::advisor::pc_stats());
++    s.menu.frame_gen=larp_gpu::dlssfg::live();
++    let fg=framegen::desktop_packet(s);
++    if force || s.menu.desktop.fg_status!=fg{
++        send(s,fg.clone());
++        s.menu.desktop.fg_status=fg;
++    }
 +    let status=clean(&larp_gpu::dlss::nr::status());
 +    if force || status!=s.menu.desktop.nr_status{
 +        send(s,format!("NR\t{status}"));
@@ -3668,14 +4125,15 @@ index 0000000..41be0ca
 +}
 diff --git a/crates/larp-hle/src/settings/menu/presets.rs b/crates/larp-hle/src/settings/menu/presets.rs
 new file mode 100644
-index 0000000..3e5ba72
+index 0000000..bc4a08b
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/presets.rs
-@@ -0,0 +1,664 @@
+@@ -0,0 +1,665 @@
 +//! Named snapshots of the options editable here, separate from the window theme.
 +use super::*;
 +use super::super::experiments;
-+use super::super::{read_settings, save};
++use super::super::{file, read_settings, save};
++use larp_game::settings::Target;
 +use std::path::{Path,PathBuf};
 +use std::io::{self, Error};
 +use std::fmt::Write as _;
@@ -3779,7 +4237,7 @@ index 0000000..3e5ba72
 +fn snapshot(s:&State,name:&str) -> io::Result<String> {
 +    let mut out=format!("VPC1 {name}\nmenu_key={}\n",modern::hotkey());
 +    for o in &s.opts {
-+        if o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp) {continue}
++        if modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp) {continue}
 +        let value=o.wanted.map_or("default",|i|o.def.choices[i].text);
 +        let _=writeln!(out,"{}={value}",o.def.key);
 +    }
@@ -3816,7 +4274,7 @@ index 0000000..3e5ba72
 +            continue;
 +        }
 +        let Some((i,o))=s.opts.iter().enumerate().find(|(_,o)|o.def.key==key) else {skipped+=1;continue};
-+        if o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp){skipped+=1;continue}
++        if modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp){skipped+=1;continue}
 +        if o.def.target==Target::FrameWarp && value=="on" && larp_gpu::framewarp::latewarp_dll_path().is_none(){
 +            skipped+=1;continue;
 +        }
@@ -3889,7 +4347,7 @@ index 0000000..3e5ba72
 +            ControlRow::KeyboardDriving=>"KeyboardDriving",ControlRow::VehicleAutoCenter=>"VehicleAutoCenter",
 +            ControlRow::NativeActions=>"NativeActions",ControlRow::WheelWeaponSwitch=>"WheelWeaponSwitch",
 +            ControlRow::AutoPadLayout=>"AutoPadLayout",ControlRow::PromptStyle=>"Prompts",
-+            ControlRow::Bind(n)=>mnk::CONTROLS[n].key,ControlRow::ResetDefaults|ControlRow::PadSetting(_)=>return false,
++            ControlRow::Bind(n)=>mnk::CONTROLS[n].key,ControlRow::ResetDefaults=>return false,
 +        };
 +        name.eq_ignore_ascii_case(key)
 +    });
@@ -4338,7 +4796,7 @@ index 0000000..3e5ba72
 +}
 diff --git a/crates/larp-hle/src/settings/menu/ru.rs b/crates/larp-hle/src/settings/menu/ru.rs
 new file mode 100644
-index 0000000..3dc3084
+index 0000000..18ad89b
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/ru.rs
 @@ -0,0 +1,249 @@
@@ -4360,7 +4818,7 @@ index 0000000..3dc3084
 +        "balanced" => "Баланс", "performance" => "Производительность", "ultra performance" => "Макс. скорость",
 +        "boost" => "Усиление", "borderless" => "Без рамки", "windowed" => "Оконный",
 +        "1 level down" => "На уровень ниже", "2 levels down" => "На 2 уровня ниже",
-+        "dlss" => "DLSS", "fsr" => "FSR", "xess" => "XeSS", "cas" => "CAS", "rcas" => "RCAS",
++        "dlss" => "DLSS", "fsr" => "FSR", "xess" => "XeSS", "cas" => "CAS", "rcas" => "RCAS", "nis" => "NIS",
 +        "2x" => "2×", "3x" => "3×", "4x" => "4×",
 +        "keys" => "Клавиатура", "xbox" => "Xbox", "playstation" => "PlayStation",
 +        "tap" => "Повторять A", "holda" => "Удерживать A", "click" => "Нажать LS", "hold" => "Удерживать LS",
@@ -4444,7 +4902,7 @@ index 0000000..3dc3084
 +        "upscaler" => ("Масштабирование", "Технология увеличения изображения: DLSS, FSR или XeSS. При выключении используется встроенный метод игры."),
 +        "upscaler_mode" => ("Режим масштабирования", "Выбор между детализацией и FPS. В родном разрешении используется только сглаживание; этот режим требует больше видеопамяти."),
 +        "upscaler_sharpening" => ("Резкость", "Сила фильтра резкости после масштабирования изображения."),
-+        "upscaler_sharpener" => ("Фильтр резкости", "Фильтр для DLSS: RCAS уменьшает ореолы и шум, CAS усиливает локальный контраст. Меняется сразу."),
++        "upscaler_sharpener" => ("Фильтр резкости", "С DLSS и FSR работают RCAS и NVIDIA NIS. Фильтр CAS доступен только с DLSS. Применяется сразу."),
 +        "ray_reconstruction" => ("Реконструкция лучей DLSS", "Удаляет шум в отражениях и тенях с трассировкой лучей. Нужна nvngx_dlssd.dll. Фильтры игры задаются при запуске."),
 +        "frame_generation" => ("Генерация кадров", "Добавляет промежуточные кадры. DLSS: до 4×, FSR: 2×, XeSS: 2× на NVIDIA/AMD и до 4× на Intel Arc."),
 +        "frame_generator" => ("Генератор кадров", "Выбери технологию для создания промежуточных кадров: DLSS, FSR или XeSS. Для XeSS нужны его библиотеки и перезапуск."),

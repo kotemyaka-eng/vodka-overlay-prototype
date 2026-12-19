@@ -63,7 +63,7 @@ internal class PatchCheck {
             File.WriteAllText(native,"VPC1 Натив\nmenu_key=121\nupscaler_mode=native\nray_reconstruction=on\n[bindings]\nA = Enter\n");
             File.WriteAllText(ultra,"VPC1 Ультра\nmenu_key=121\nupscaler_mode=ultra quality\nresolution=1920x1080\nleft_stick_curve=quadratic\nvrs_enabled=invalid\nLARP_RECORD_PRIORITY=1\n[bindings]\nB = R\n");
             string nativeHash=Patch.Hash(native),ultraHash=Patch.Hash(ultra);
-            string initial=serializer.Serialize(new {paths=new {larpExe=stock,bindings=own,cacheDir="cache-test",dataDir="data-test"},launch=new {resolution="2560x1440",console="series-s",ultimateEdition=true,mfgUnlocker="local-only"},language="ru",activeProfile="Profile 1"});
+            string initial=serializer.Serialize(new {paths=new {larpExe=stock,bindings=own,cacheDir="cache-test",dataDir="data-test"},launch=new {resolution="2560x1440",console="series-s",autoRuntimes=true,ultimateEdition=true,mfgUnlocker="local-only"},language="ru",activeProfile="Profile 1"});
             File.WriteAllText(settings,initial);
             var standaloneMenu=Path.Combine(standalone,"VodkaMenu.exe");
             string aMenu=Path.Combine(patch.Release,"VodkaMenu.exe");
@@ -101,7 +101,7 @@ internal class PatchCheck {
             var values=(Dictionary<string,object>)imported["settings"];
             var portable=(Dictionary<string,object>)imported["launch"];
             Check(File.Exists(marker)&&profiles.ContainsKey("Натив")&&profiles.ContainsKey("Ультра")&&(string)conf["activeProfile"]=="Profile 1","non-matching account keeps active profile and imports VPCs");
-            Check(!portable.ContainsKey("mfgUnlocker")&&!portable.ContainsKey("ultimateEdition")&&(string)portable["resolution"]=="2560x1440"
+            Check(!portable.ContainsKey("mfgUnlocker")&&!portable.ContainsKey("autoRuntimes")&&!portable.ContainsKey("ultimateEdition")&&(string)portable["resolution"]=="2560x1440"
                 &&(bool)((Dictionary<string,object>)conf["launch"])["ultimateEdition"],"portable tuning excludes local and DLC fields");
             Check(values.Count==2&&(string)values["upscaler_mode"]=="ultra quality"&&(string)values["left_stick_curve"]=="quadratic","only recognized settings and supported choices");
             Check(Patch.Hash(native)==nativeHash&&Patch.Hash(ultra)==ultraHash,"VPC files unchanged");
@@ -114,20 +114,20 @@ internal class PatchCheck {
             Check(Patch.Hash(settings)==configHash,"reapply does not resurrect removed profile or overwrite config");
             string metadata=Path.Combine(src,".launcher-source");
             string currentVersion=File.ReadAllText(metadata);
-            File.WriteAllText(metadata,"tag=v0.7.5\nhead=926b76cb0a931daeb6f8bf04cd99907f4ff2f1cf\nbuilt=926b76cb0a931daeb6f8bf04cd99907f4ff2f1cf\n");
-            Check(!Patch.MatchesRelease(src,false),"Americas 0.7.5 not selected");
+            File.WriteAllText(metadata,"tag=v0.7.7\nhead=6a4f304a73eb96a7ba3504a956ec93f4d6527614\nbuilt=6a4f304a73eb96a7ba3504a956ec93f4d6527614\n");
+            Check(!Patch.MatchesRelease(src,false),"Americas 0.7.7 not selected");
             File.WriteAllBytes(stock,stockBytes);
             File.WriteAllBytes(launcher,stockApp);
             string existingHelper=Patch.Hash(aMenu);
             Patch.ApplyAll(vodka,patch,settings);
-            Check(Patch.Hash(stock)==newCore&&Patch.Hash(main)==hash&&Patch.Hash(aMenu)==existingHelper,"official updated, Americas 0.7.5 untouched");
+            Check(Patch.Hash(stock)==newCore&&Patch.Hash(main)==hash&&Patch.Hash(aMenu)==existingHelper,"official updated, Americas 0.7.7 untouched");
             bool skipped=false;
             try{patch.Apply();}catch(IOException){skipped=true;}
             Check(skipped&&Patch.Hash(main)==hash,"refuse old Americas even via CLI");
             File.WriteAllText(metadata,"head="+Patch.Revision+"\nbuilt=old\n");
             Check(!Patch.MatchesRelease(src,false),"downloaded but unbuilt version not selected");
             File.WriteAllText(metadata,currentVersion);
-            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.7.7 build");
+            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.8.1 build");
             File.WriteAllText(stock,"incompatible");
             bool refused=false;
             try{Patch.ApplyAll(vodka,patch,settings);}catch(IOException){refused=true;}
@@ -160,7 +160,7 @@ internal class PatchCheck {
                 var old=Patch.From(Path.Combine(bundle,"base"),path);
                 if(File.Exists(old))Patch.Copy(old,Patch.From(tree,path));
             }
-            string rel="crates/larp-hle/src/settings/menu.rs";
+            string rel="crates/larp-hle/src/settings/menu/input.rs";
             string menu=Patch.From(tree,rel);
             File.AppendAllText(menu,"\n// Independent future change\n");
             foreach(var path in Patch.Paths(bundle))Patch.Merge(bundle,tree,path);
