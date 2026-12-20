@@ -77,12 +77,12 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     readonly int[] defaults={25,3,2,0,1,1};
     internal bool motion {get{return prefs[4]!=0;}}
     internal int scale {get{return 75+prefs[0];}}
-    int size {get{return 15+prefs[1];}}
-    internal int height {get{return prefs[5]!=0?758:652;}}
-    const int rowY=157;
-    int rowH {get{return Searching?68:51;}}
-    int visible {get{return Searching?6:8;}}
-    internal string gpu="—",cpu="—",ram="—";
+    int size {get{return 12+prefs[1];}}
+    internal int height {get{return prefs[5]!=0?656:580;}}
+    const int rowY=116;
+    int rowH {get{return Searching?56:42;}}
+    int visible {get{return Searching?7:10;}}
+    internal string gpu="—",vram="—",cpu="—",ram="—";
     public Action<string> Send;
     public Action ResizePanel=delegate{};
     string notice="",waiting="";
@@ -98,8 +98,15 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         result.Freeze();return result;
     }
     static readonly Brush white=Paint("#FAF9F7"),soft=Paint("#E1E0DE"),dim=Paint("#B9B8B8"),ink=Paint("#161618"),line=Paint("#FFFFFF",.11);
-    Brush accent,tint,edge;
-    void Theme(){string c=accents[prefs[3]];accent=Paint(c);tint=Paint(c,.13);edge=Paint(c,.40);}
+    Brush accent,tint,edge,choiceTint,choiceText,hotTint;
+    static readonly Typeface regular=Font("Horizon Manrope500"),heavy=Font("Horizon Manrope700"),hardware=Font("Horizon Inter600");
+    static Typeface Font(string family){
+        var root=System.IO.Packaging.PackUriHelper.Create(new Uri("application:///",UriKind.Absolute));
+        return new Typeface(new FontFamily(root,"./fonts/#"+family+", Segoe UI"),FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+    }
+    void Theme(){string c=accents[prefs[3]];accent=Paint(c);tint=Paint(c,.13);edge=Paint(c,.40);choiceTint=Paint(c,.18);hotTint=Paint(c,.24);
+        var rgb=((SolidColorBrush)accent).Color;
+        choiceText=new SolidColorBrush(Color.FromRgb((byte)(rgb.R*.78+56),(byte)(rgb.G*.78+56),(byte)(rgb.B*.78+56)));}
     public SettingsPanel(string settingsFile){
         file=settingsFile;
         ReadPosition();
@@ -127,7 +134,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             list.Add(new Setting{Page=7,Id="u"+i,Kind=kind,Title=title,Key="ui"+i,Values=values,At=i==6?0:prefs[i],Help=help});
         };
         add("Масштаб меню","slider",Enumerable.Range(75,76).Select(i=>i+"%").ToArray(),"Потяни ползунок, чтобы изменить размер меню. Левый верхний угол останется на месте.");
-        add("Размер шрифта","slider",Enumerable.Range(15,7).Select(i=>i+" пкс").ToArray(),"Размер подписей и значений в настройках.");
+        add("Размер шрифта","slider",Enumerable.Range(12,7).Select(i=>i+" пкс").ToArray(),"Размер подписей и значений в настройках.");
         add("Прозрачность фона","slider",Enumerable.Range(0,13).Select(i=>i*5+"%").ToArray(),"Чем выше значение, тем лучше видна игра за меню.");
         add("Цвет акцента","colors",new[]{"Оранжевый","Голубой","Сиреневый","Коралловый","Янтарный"},"Цвет активной категории, ползунков и выбранных значений.");
         add("Анимация меню","switch",new[]{"Выкл.","Вкл."},"Плавное открытие и закрытие панели.");
@@ -152,8 +159,8 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             case "DIFF":AppendDifference(f);break;
             case "SYNC":sharedProfiles=f.Length>1&&f[1]=="1";break;
             case "SYNC_ERROR":notice=L("Профиль не синхронизирован. Проверь доступ к папке профилей.","Could not sync profile. Check folder access.");break;
-            case "FIND":FocusSearch(true);break;
-            case "SHOW":searchFocus=false;selectQuery=false;waiting="";confirm=false;serviceConfirm=false;notice="";dialog=0;busy=false;break;
+            case "FIND":openIndex=-1;FocusSearch(true);break;
+            case "SHOW":openIndex=-1;searchFocus=false;selectQuery=false;waiting="";confirm=false;serviceConfirm=false;notice="";dialog=0;busy=false;break;
             case "PRESETS":selected=f[1];names=f.Skip(2).Where(n=>n.Length>0).ToArray();break;
             case "TYPE":if(dialog==2&&!busy)TypeName(int.Parse(f[1]),f[2]=="1");
                 else if(searchFocus&&dialog==0)TypeQuery(int.Parse(f[1]),f[2]=="1");break;
@@ -168,8 +175,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
                 for(int p=0;p<7;p++)pages[p].Clear();
                 foreach(var row in incoming)pages[row.Page].Add(row);
                 ArrangeScreen();
-                var rr=pages[2].FirstOrDefault(r=>r.Key=="ray_reconstruction");
-                if(rr!=null){pages[2].Remove(rr);pages[2].Add(rr);}
+                if(Picking&&(Current==null||Current.Kind!="choice"||openIndex>=Current.Values.Length))openIndex=-1;
                 if(firstSnapshot)cursor[2]=Math.Max(0,pages[2].FindIndex(r=>r.Key=="frame_generation"));
                 Interface();waiting="";RefreshSearch(false);AdjustScroll();
                 if(dialog==6){if(Modified)OpenComparison();else CloseComparison();}
@@ -191,11 +197,12 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     internal void Go(int section){
         HoverChoice(null,-1);
         if(waiting!="")return;
-        EndSearch();page=(section+9)%9;confirm=false;serviceConfirm=false;notice="";AdjustScroll();InvalidateVisual();
+        openIndex=-1;EndSearch();page=(section+9)%9;confirm=false;serviceConfirm=false;notice="";AdjustScroll();InvalidateVisual();
     }
     internal void Wheel(int amount){
         HoverChoice(null,-1);
         if(drag)return;
+        if(Picking){Pick(-Math.Sign(amount));return;}
         if(dialog!=0){if(dialog==6)ScrollDifference(amount);else if(dialog==1&&names.Length>0)MovePreset(-Math.Sign(amount),names.Length);return;}
         if(waiting!=""||List.Count==0||amount==0)return;
         int delta=-Math.Sign(amount)*Math.Max(1,Math.Abs(amount)/120);
@@ -243,6 +250,12 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     internal void ActionKey(int action){
         HoverChoice(null,-1);
         if(waiting!=""||drag||moving)return;
+        if(Picking){
+            if((action&32)!=0)CloseChoice();
+            else if((action&16)!=0){int i=openIndex;CloseChoice();SetIndex(i);}
+            else if((action&15)!=0)Pick((action&5)!=0?-1:1);
+            return;
+        }
         if(dialog!=0){PresetAction(action);return;}
         if(serviceConfirm){ServiceKey(action);return;}
         if((action&32)!=0&&(Searching||searchFocus)){EndSearch();return;}
@@ -262,15 +275,16 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         InvalidateVisual();
     }
     int RowAt(Point p){
-        if(p.X<265||p.X>846+AddedWidth||p.Y<rowY||p.Y>=rowY+rowH*visible)return -1;
+        if(p.X<226||p.X>804||p.Y<rowY||p.Y>=rowY+rowH*visible)return -1;
         int i=top[page]+(int)((p.Y-rowY)/rowH);return i<List.Count?i:-1;
     }
     int NavAt(Point p){
-        if(p.X<12||p.X>230)return -1;
-        foreach(int i in order){int y=NavY(i);if(p.Y>=y&&p.Y<y+51)return i;}
+        if(p.X<8||p.X>201)return -1;
+        foreach(int i in order){int y=NavY(i);if(p.Y>=y&&p.Y<y+NavH)return i;}
         return -1;
     }
-    int NavY(int i){return i==7?height-131:107+(i==Service?7:i)*55;}
+    int NavH {get{return prefs[5]!=0?44:38;}}
+    int NavY(int i){return i==7?height-56-NavH:74+(i==Service?7:i)*(NavH+4);}
     void DragSlider(double x){
         var r=Current;if(r==null||r.Kind!="slider"||cursor[page]!=dragIndex)return;
         double pct=Math.Min(1,Math.Max(0,(x-TrackLeft)/145));
@@ -285,11 +299,12 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     internal void PointerMove(Point p,double screenX){
         if(drag){if(sizing)ScaleMove(screenX);else DragSlider(p.X);return;}
+        if(Picking){SelectChoice(p,false);Cursor=Cursors.Hand;return;}
         if(SearchAt(p)&&dialog==0&&!serviceConfirm){Cursor=Cursors.IBeam;return;}
         if(CanMove(p)){HoverChoice(null,-1);Cursor=Cursors.SizeAll;return;}
         if(serviceConfirm||page==Service&&(scanButton.Contains(p)||cleanButton.Contains(p))){Cursor=Cursors.Hand;return;}
         if(dialog!=0||InHeader(p)||LanguageAt(p)){HoverChoice(null,-1);Cursor=Cursors.Hand;return;}
-        int idx=RowAt(p);Cursor=idx>=0||NavAt(p)>=0||p.X>695+AddedWidth&&p.Y>height-60||p.X>803+AddedWidth&&p.Y<86?Cursors.Hand:Cursors.Arrow;
+        int idx=RowAt(p);Cursor=idx>=0||NavAt(p)>=0||p.X>650&&p.Y>height-44||CloseAt(p)?Cursors.Hand:Cursors.Arrow;
         if(idx>=0&&waiting==""&&idx!=cursor[page]){cursor[page]=idx;confirm=false;notice="";gamepad=false;InvalidateVisual();}
         HoverChoice(Current,idx<0?-1:ValueAt(Current,p));
     }
@@ -300,6 +315,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     internal void PointerDown(Point p,double screenX,MouseButton button,bool embedded,double screenY=0){
         if(moving)return;
+        if(Picking){if(button==MouseButton.Left)SelectChoice(p,true);else CloseChoice();return;}
         if(waiting!=""){
             if(Current!=null&&Current.Page!=7)Send("MOUSE "+(button==MouseButton.Left?1:button==MouseButton.Right?2:button==MouseButton.Middle?4:button==MouseButton.XButton1?5:6));
             return;
@@ -311,11 +327,11 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             return;
         }
         if(dialog==0&&SearchAt(p)&&button==MouseButton.Left){
-            if(Searching&&p.X>=837)EndSearch();else FocusSearch(false);
+            if(Searching&&p.X>=642)EndSearch();else FocusSearch(false);
             return;
         }
         BlurSearch();
-        if(LanguageAt(p)&&!busy){HoverChoice(null,-1);SetMenuLanguage(p.X>=746+AddedWidth);return;}
+        if(LanguageAt(p)&&!busy){HoverChoice(null,-1);SetMenuLanguage(p.X>=724);return;}
         if(dialog!=0){PresetClick(p,button==MouseButton.Right);return;}
         if(InHeader(p)){OpenPresets();return;}
         if(CloseAt(p)){Send("CLOSE");return;}
@@ -323,7 +339,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             if(embedded||CaptureMouse())BeginMove(screenX,screenY);
             return;
         }
-        if(!Searching&&page!=Service&&p.Y>height-60&&p.X>680+AddedWidth){ResetSection();return;}
+        if(!Searching&&page!=Service&&p.Y>height-44&&p.X>650){ResetSection();return;}
         if(button==MouseButton.Right){ActionKey(32);return;}
         int category=NavAt(p);if(category>=0){Go(category);return;}
         if(page==Service){if(button==MouseButton.Left)ServiceClick(p);return;}
@@ -331,19 +347,20 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         cursor[page]=idx;confirm=false;notice="";var r=Current;
         if(HdrLocked(r)||r.Kind=="fixed"){InvalidateVisual();return;}
         if(r.Kind=="choice"){
+            if(Options(r).drop){if(p.X>=Options(r).Left)openIndex=r.At;InvalidateVisual();return;}
             int choice=ValueAt(r,p);
             HoverChoice(r,choice);
             if(choice>=0)SetIndex(choice);
             InvalidateVisual();return;
         }
         double local=p.X-AddedWidth;
-        if(r.Kind=="slider"&&local>=589){
+        if(r.Kind=="slider"&&p.X>=TrackLeft-10){
             dragIndex=idx;drag=embedded||CaptureMouse();
             if(r.Key=="ui0"&&drag)ScaleStart(screenX,p.X);else DragSlider(p.X);
         }
-        else if(r.Kind=="display"&&local>=525){SetIndex(local<623?1:local<710?2:3);}
+        else if(r.Kind=="display"&&p.X>=484){SetIndex(p.X<582?1:p.X<669?2:3);}
         else if(r.Kind=="colors"&&local>=664)SetIndex(Math.Max(0,Math.Min(4,(int)((local-664)/35))));
-        else if(r.Kind=="steps"&&local>=610){int n=r.Values.Length-1;SetIndex(Math.Min(n,1+(int)((local-610)*n/224)));}
+        else if(r.Kind=="steps"&&p.X>=600){int n=r.Values.Length-1;SetIndex(Math.Min(n,1+(int)((p.X-600)*n/194)));}
         else Change(local>=609&&local<706?-1:1);
         InvalidateVisual();
     }
@@ -352,8 +369,8 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     static void Text(DrawingContext dc,string text,double x,double y,double width,double height,double font,Brush color,bool bold=false,TextAlignment align=TextAlignment.Left,bool wrap=false,string face="Segoe UI"){
         if(String.IsNullOrEmpty(text))return;
-        var t=new FormattedText(text,Culture,FlowDirection.LeftToRight,new Typeface(new FontFamily(face),FontStyles.Normal,bold?FontWeights.SemiBold:FontWeights.Normal,FontStretches.Normal),font,color,1.0);
-        t.MaxTextWidth=width;t.MaxTextHeight=height;t.MaxLineCount=wrap?3:1;t.Trimming=TextTrimming.CharacterEllipsis;t.TextAlignment=align;
+        var t=new FormattedText(text,Culture,FlowDirection.LeftToRight,face=="Inter"?hardware:bold?heavy:regular,font,color,1.0);
+        t.MaxTextWidth=width;if(wrap)t.MaxTextHeight=height;t.MaxLineCount=wrap?3:1;t.Trimming=TextTrimming.CharacterEllipsis;t.TextAlignment=align;
         dc.DrawText(t,new Point(x,y+Math.Max(0,(height-t.Height)/2)));
     }
     void Symbol(DrawingContext dc,int n,double x,double y,double sz,Brush brush){
@@ -361,44 +378,57 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         var pen=new Pen(brush,1.85){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round,LineJoin=PenLineJoin.Round};
         foreach(var g in icons[n])dc.DrawGeometry(null,pen,g);dc.Pop();dc.Pop();
     }
-    void RenderRow(DrawingContext dc,Setting r,double y,bool focus){
-        if(focus)Box(dc,265,y,581+AddedWidth,rowH-1,tint,6,edge);
-        else Box(dc,277,y+rowH-1,559+AddedWidth,1,line);
-        if(Searching){DrawResultName(dc,r,y,focus);y+=9;}
-        if(r.Kind=="choice"){
-            int width=Options(r).Left-289;
-            int labelSize=size;
-            while(labelSize>14&&ChoiceBar.Measure(r.Title,labelSize)>width)labelSize--;
-            if(!Searching)Text(dc,r.Title,277,y,width,50,labelSize,focus?white:soft,focus,TextAlignment.Left,true);
-            DrawChoices(dc,r,y,focus);return;
+    void HelpText(DrawingContext dc,string title,string content){
+        if(!english&&Current.Key=="texture_detail"&&!content.Contains("недоступна"))
+            content="Если не хватает видеопамяти, снизь детализацию на один или два уровня. Проверить расход видеопамяти можно в подробной панели F9.";
+        Text(dc,title,266,540,528,20,14,white,true);
+        var hint=new FormattedText(content??"",Culture,FlowDirection.LeftToRight,regular,13,dim,1);
+        hint.MaxTextWidth=528;hint.MaxLineCount=3;hint.LineHeight=16;
+        hint.Trimming=TextTrimming.CharacterEllipsis;
+        dc.DrawText(hint,new Point(266,560));
+    }
+    internal int LabelWidth(Setting r){
+        int left=585;
+        switch(r.Kind){
+            case "choice":left=Options(r).Left;break;
+            case "display":left=484;break;
+            case "steps":left=600;break;
+            case "slider":left=TrackLeft-7;break;
+            case "switch":left=r.Key=="neural_rendering"?550:658;break;
+            case "colors":left=614;break;
+            case "service":case "bind":left=568;break;
         }
-        if(!Searching)Text(dc,r.Title,277,y,412,50,size,focus?white:soft,focus,TextAlignment.Left,true);
-        dc.PushTransform(new TranslateTransform(AddedWidth,0));
+        return left-LabelX-34;
+    }
+    internal int LabelSize(Setting r){
+        int point=size;
+        while(point>12&&ChoiceBar.Measure(r.Title,point)>LabelWidth(r))point--;
+        return point;
+    }
+    void RenderRow(DrawingContext dc,Setting r,double y,bool focus){
+        if(focus)Box(dc,226,y,RowWidth,rowH,Paint("#FFFFFF",.065),10);
+        else if(y>rowY&&Current!=null&&y!=rowY+(cursor[page]-top[page]+1)*rowH)Box(dc,236,y,558,1,Paint("#FFFFFF",.065));
+        int fs=LabelSize(r);
+        if(Searching)DrawResultName(dc,r,y,focus);
+        else Text(dc,r.Title,LabelX,y,LabelWidth(r),42,fs,focus?white:soft,focus);
+        if(Marked(r))dc.DrawEllipse(accent,null,new Point(LabelX+Math.Min(LabelWidth(r),ChoiceBar.Measure(r.Title,fs))+9,y+(Searching?17:21)),2.5,2.5);
+        if(Searching)y+=7;
+        if(r.Kind=="choice"){DrawChoices(dc,r,y,focus);return;}
         var val=r.Value;
         if(r.Kind=="display"){
-            Box(dc,525,y+7,309,36,Paint("#000000",.26),8,line);
             var labels=english?new[]{"Borderless","Windowed","Fullscreen"}:new[]{"Без рамки","Оконный","Полный экран"};
-            int[] edges={525,623,710,834};
-            for(int i=0;i<3;i++){
-                int x=edges[i],w=edges[i+1]-x;
-                bool selected=Math.Max(1,r.At)==i+1;
-                if(selected)Box(dc,x+3,y+10,w-6,30,accent,5);
-                Text(dc,labels[i],x,y,w,50,14,selected?ink:soft,true,TextAlignment.Center);
-            }
+            int[] edges={484,582,669,794};
+            for(int i=0;i<3;i++)Pill(dc,labels[i],edges[i],y,edges[i+1]-edges[i],14,Math.Max(1,r.At)==i+1,false);
         }else if(r.Kind=="switch"){
-            bool on=IsOn(r);Box(dc,787,y+13,42,24,on?accent:Paint("#FFFFFF",.23),12);
-            dc.DrawEllipse(on?ink:white,null,new Point(on?817:799,y+25),9,9);
-            if(r.Key=="neural_rendering")Text(dc,NeuralState(),601,y,173,50,13,nrStatus.StartsWith("Active at ")?accent:dim,false,TextAlignment.Right);
-            else if(r.Id.StartsWith("x"))Text(dc,L("Перезапуск","Restart"),644,y,130,50,13,dim,false,TextAlignment.Right);
-            else if(r.Id.StartsWith("g")&&r.At==0&&r.Codes[0]==0)Text(dc,L("Авто","Auto"),704,y,72,50,14,dim,false,TextAlignment.Right);
+            bool on=IsOn(r);Box(dc,760,y+11,34,20,on?accent:Paint("#FFFFFF",.23),10);
+            dc.DrawEllipse(on?ink:white,null,new Point(on?784:770,y+21),7,7);
+            if(r.Key=="neural_rendering")Text(dc,NeuralState(),550,y,198,42,12,nrStatus.StartsWith("Active at ")?accent:dim,false,TextAlignment.Right);
+            else if(r.Id.StartsWith("x"))Text(dc,L("Перезапуск","Restart"),658,y,90,42,12,dim,false,TextAlignment.Right);
         }else if(r.Kind=="steps"){
             int n=r.Values.Length-1;
-            Box(dc,610,y+7,224,36,Paint("#000000",.26),8,line);
             for(int i=1;i<=n;i++){
-                double w=224.0/n,x=610+(i-1)*w;
-                bool selected=r.At==i||(r.At==0&&i==1);
-                if(selected)Box(dc,x+3,y+10,w-6,30,accent,5);
-                Text(dc,r.Values[i],x,y,w,50,15,selected?ink:soft,true,TextAlignment.Center);
+                double w=194.0/n,x=600+(i-1)*w;
+                Pill(dc,r.Values[i],x,y,w,14,Math.Max(1,r.At)==i,false);
             }
         }else if(r.Kind=="slider"){
             int first=r.Id.StartsWith("g")?1:0;
@@ -409,28 +439,27 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             }
             double f=(double)(at-first)/Math.Max(1,r.Values.Length-1-first);
             if(sizing&&r.Key=="ui0")f=(PreviewScale-75)/75;
-            Box(dc,601,y+23,145,5,Paint("#FFFFFF",.2),3);
-            Box(dc,601,y+23,145*f,5,accent,3);
-            dc.DrawEllipse(white,null,new Point(601+145*f,y+25),8,8);
+            Box(dc,TrackLeft,y+19,145,4,Paint("#FFFFFF",.2),2);
+            Box(dc,TrackLeft,y+19,145*f,4,accent,2);
+            dc.DrawEllipse(white,null,new Point(TrackLeft+145*f,y+21),7,7);
             if(val.StartsWith("Авто (")||val.StartsWith("Auto ("))val=val.Substring(6).TrimEnd(')');
-            Text(dc,val,749,y,80,50,Math.Min(size,16),accent,true,TextAlignment.Right,false,"Consolas");
+            Text(dc,val,721,y,73,42,14,white,true,TextAlignment.Right);
         }else if(r.Kind=="colors"){
             for(int i=0;i<5;i++){
-                var c=Paint(accents[i]);var p=new Point(681+i*35,y+25);
-                dc.DrawEllipse(c,null,p,12,12);
-                if(i==r.At){dc.DrawEllipse(null,new Pen(c,2),p,15,15);Symbol(dc,14,p.X-8,p.Y-8,16,ink);}
+                var c=Paint(accents[i]);var p=new Point(631+i*35,y+21);
+                dc.DrawEllipse(c,null,p,11,11);
+                if(i==r.At){dc.DrawEllipse(null,new Pen(c,2),p,14,14);Symbol(dc,14,p.X-8,p.Y-8,16,ink);}
             }
         }else if(r.Kind=="bind"||r.Kind=="service"){
             var label=waiting==r.Id?L("Нажми клавишу…","Press a key…"):val;
-            double w=Math.Max(60,Math.Min(226,label.Length*9+22));
-            Box(dc,829-w,y+9,w,32,Paint("#FFFFFF",.08),5,waiting==r.Id?accent:line);
-            Text(dc,label,829-w,y,w,50,15,white,true,TextAlignment.Center);
+            double w=Math.Max(48,Math.Min(226,ChoiceBar.Measure(label,14)+22));
+            Box(dc,794-w,y+7,w,28,Paint("#FFFFFF",.08),8,waiting==r.Id?accent:line);
+            Text(dc,label,794-w,y,w,42,14,white,true,TextAlignment.Center);
         }else{
-            if(r.Kind=="fixed")Symbol(dc,15,805,y+16,18,dim);
+            if(r.Kind=="fixed")Symbol(dc,15,778,y+13,16,dim);
             if(val=="Авто (DLSS или FSR)")val="Авто";
-            Text(dc,val,636,y,172,50,Math.Min(size,17),focus?accent:white,true,TextAlignment.Center,true);
+            Text(dc,val,585,y,185,42,14,focus?accent:white,true,TextAlignment.Right,true);
         }
-        dc.Pop();
     }
     protected override void OnRender(DrawingContext dc) {
         base.OnRender(dc);
@@ -439,21 +468,22 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     internal void DrawFrame(DrawingContext dc) {
         int h=height;
         dc.PushClip(new RectangleGeometry(new Rect(0,0,PanelWidth,h),16,16));
-        Box(dc,0,0,PanelWidth,h,Paint("#1B1B1E",1-prefs[2]*.05),16);
-        Box(dc,0,0,PanelWidth,87,new LinearGradientBrush(((SolidColorBrush)tint).Color,Colors.Transparent,0){Opacity=.13});
-        Box(dc,0,87,242,h-148,Paint("#0A0A0B",.30));Box(dc,242,87,1,h-148,line);
-        Box(dc,0,86,PanelWidth,1,line);Box(dc,0,h-61,PanelWidth,61,Paint("#0A0A0B",.4));Box(dc,0,h-61,PanelWidth,1,line);
+        Box(dc,0,0,PanelWidth,h,Paint("#111316",1-prefs[2]*.05),16);
+        Box(dc,0,0,PanelWidth,64,Paint("#000000",.26));
+        Box(dc,0,64,210,h-108,Paint("#000000",.22));Box(dc,209,64,1,h-108,line);
+        Box(dc,0,63,PanelWidth,1,line);Box(dc,0,h-44,PanelWidth,44,Paint("#000000",.24));Box(dc,0,h-44,PanelWidth,1,line);
         DrawHeader(dc);
+        DrawHardware(dc);
         foreach(int i in order){
-            int y=NavY(i);if(i==page){Box(dc,12,y,218,51,tint,8);Box(dc,12,y+12,3,27,accent,2);}
-            Symbol(dc,i,25,y+15,21,i==page?accent:dim);
-            Text(dc,i==Service?L("Обслуживание","Maintenance"):L(nav[i],enNav[i]),57,y,170,51,Math.Min(size,17),i==page?accent:soft,true,TextAlignment.Left,true);
+            int y=NavY(i);if(i==page)Box(dc,8,y,193,NavH,tint,10);
+            Symbol(dc,i,20,y+(NavH-18)/2,18,i==page?accent:dim);
+            Text(dc,i==Service?L("Обслуживание","Maintenance"):L(nav[i],enNav[i]),51,y,146,NavH,15,i==page?accent:soft,i==page);
         }
         if(page==Service)DrawService(dc);
         else {
         if(Searching)DrawResultsTitle(dc);
-        else Text(dc,L(Titles[page],enTitles[page]),273,99,555,47,24,white,true);
-        if(!Searching&&List.Count>visible)Text(dc,(cursor[page]+1)+" / "+List.Count,735+AddedWidth,99,96,47,14,dim,false,TextAlignment.Right);
+        else Text(dc,L(Titles[page],enTitles[page]),236,64,450,52,20,white,true);
+        if(!Searching&&List.Count>0)Text(dc,(cursor[page]+1)+" / "+List.Count,698,64,96,52,13,dim,true,TextAlignment.Right);
         for(int i=0;i<visible && top[page]+i<List.Count;i++){
             var item=List[top[page]+i];
             bool locked=HdrLocked(item);
@@ -461,34 +491,35 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             if(item.Key=="pc_memory")DrawBudget(dc,rowY+i*rowH,cursor[page]==i+top[page]);
             else RenderRow(dc,item,rowY+i*rowH,cursor[page]==i+top[page]);
             if(locked)dc.Pop();
-            if(Marked(item))dc.DrawEllipse(accent,null,new Point(270,rowY+i*rowH+25),3,3);
         }
         if(List.Count>visible){
-            double length=408.0*visible/List.Count;
-            Box(dc,856+AddedWidth,rowY,3,408,line,2);Box(dc,856+AddedWidth,rowY+408.0*top[page]/List.Count,3,length,accent,2);
+            double length=rowH*visible;
+            Box(dc,811,rowY,3,length,line,2);Box(dc,811,rowY+length*top[page]/List.Count,3,length*visible/List.Count,accent,2);
         }
-        if(prefs[5]!=0){
-            Box(dc,267,580,578+AddedWidth,1,line);Symbol(dc,9,274,598,19,accent);
-            if(Current!=null&&Current.Key=="pc_memory")Text(dc,Advisor.Read(diagnosis,english).Tip,303,584,538+AddedWidth,99,Math.Min(16,size),soft,false,TextAlignment.Left,true);
-            else if(Current!=null&&(Current.Key=="frame_generation"||Current.Key=="frame_generator"))DrawGenerationHelp(dc,Current);
-            else if(Current!=null&&Current.Kind=="choice")ChoiceHelp(dc,Current,Math.Min(16,size));
-            else Text(dc,Current==null?"":IsNeural(Current)?NeuralHelp(Current):Current.Help,303,584,538+AddedWidth,99,Math.Min(16,size),soft,false,TextAlignment.Left,true);
+        if(prefs[5]!=0&&Current!=null){
+            Box(dc,226,536,578,1,line);Symbol(dc,9,236,546,17,accent);
+            if(Current.Key=="pc_memory")HelpText(dc,Current.Title,Advisor.Read(diagnosis,english).Tip);
+            else if(Current.Key=="frame_generation"||Current.Key=="frame_generator")DrawGenerationHelp(dc,Current);
+            else if(Current.Kind=="choice")ChoiceHelp(dc,Current,13);
+            else HelpText(dc,Current.Title,IsNeural(Current)?NeuralHelp(Current):Current.Help);
         }
         }
         string message=waiting!=""?L("Нажми клавишу. Esc — отменить.","Press a key. Esc to cancel."):notice;
-        if(message!="")Text(dc,message,24,h-60,645,58,15,accent,true,TextAlignment.Left,true);
+        if(message!="")Text(dc,message,16,h-44,621,44,13,accent,true,TextAlignment.Left,true);
         else {
-            double x=24;
+            double x=16;
             foreach(var pair in new[]{new[]{gamepad?"LB / RB":"Tab",L("Раздел","Section")},new[]{"↑  ↓",L("Выбор","Select")},new[]{"←  →",L("Изменить","Change")},new[]{gamepad?"B":"Esc",Searching?L("Очистить поиск","Clear search"):L("Закрыть","Close")}}){
-                double w=pair[0].Length*8+14;Box(dc,x,h-43,w,25,Paint("#FFFFFF",.08),5,Paint("#FFFFFF",.22));
-                Text(dc,pair[0],x,h-60,w,59,13,white,true,TextAlignment.Center);x+=w+8;
-                Text(dc,pair[1],x,h-60,130,59,14,soft);x+=pair[1].Length*8+24;
+                double w=ChoiceBar.Measure(pair[0],12)+14;Box(dc,x,h-32,w,20,Paint("#FFFFFF",.04),4,line);
+                Text(dc,pair[0],x,h-44,w,44,12,white,true,TextAlignment.Center);x+=w+8;
+                double length=ChoiceBar.Measure(pair[1],12)+4;
+                Text(dc,pair[1],x,h-44,length,44,12,dim);x+=length+12;
             }
         }
-        if(Searching)Text(dc,L("Ctrl+F   Поиск","Ctrl+F   Search"),850,h-60,170,59,14,dim,false,TextAlignment.Right);
+        if(Searching)Text(dc,L("Ctrl+F   Поиск","Ctrl+F   Search"),650,h-44,154,44,12,dim,false,TextAlignment.Right);
         else if(page!=Service){
-            Symbol(dc,10,690+AddedWidth,h-39,17,dim);Text(dc,confirm?L("Подтвердить","Confirm"):L("Сбросить раздел","Reset section"),716+AddedWidth,h-60,148,59,14,dim);
+            Symbol(dc,10,657,h-29,14,dim);Text(dc,confirm?L("Подтвердить","Confirm"):L("Сбросить раздел","Reset section"),677,h-44,130,44,12,dim);
         }
+        DrawChoiceList(dc);
         DrawPresets(dc);
         if(serviceConfirm)DrawServiceConfirm(dc);
         dc.Pop();Box(dc,1,1,PanelWidth-2,h-2,null,16,Paint("#FFFFFF",.18));

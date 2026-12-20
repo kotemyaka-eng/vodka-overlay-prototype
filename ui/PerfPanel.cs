@@ -59,7 +59,10 @@ internal sealed partial class PerfPanel:FrameworkElement {
     [StructLayout(LayoutKind.Sequential)]
     struct Memory {public uint length,load;public ulong physical,available,page,pageFree,virtualSize,virtualFree,extended;}
     [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Memory info);
+    [DllImport("kernel32.dll")] static extern bool GetPhysicallyInstalledSystemMemory(out ulong kib);
     static double Total(){
+        ulong kib;
+        if(GetPhysicallyInstalledSystemMemory(out kib)&&kib>0)return kib/1048576d;
         var m=new Memory{length=(uint)Marshal.SizeOf(typeof(Memory))};
         return GlobalMemoryStatusEx(ref m)?m.physical/1073741824.0:0;
     }
@@ -77,7 +80,7 @@ internal sealed partial class PerfPanel:FrameworkElement {
         building=counts.Length==2&&ulong.TryParse(counts[0],out done)&&ulong.TryParse(counts[1],out totalSteps)&&done<=totalSteps;
         string info;
         alert=null;persistent=false;
-        if(full||data.ContainsKey("notice"))ReadLanguage();
+        ReadLanguage();
         if(!full&&data.TryGetValue("notice",out info)){
             persistent=info.StartsWith("bar:");
             alert=Advisor.Read(persistent?info.Substring(4):info,english);
@@ -101,8 +104,8 @@ internal sealed partial class PerfPanel:FrameworkElement {
                     :(ram?"Мало ОЗУ":"Мало виртуальной памяти")+" · потоков до "+workers;
             }
         }
-        Width=solo?(alert==null?408:440):full?358:522;
-        Height=(solo?0:full?574:26)+(building?BannerHeight+(solo?0:full?6:4):0)
+        Width=solo?(alert==null?408:440):full?410:522;
+        Height=(solo?0:full?308:26)+(building?BannerHeight+(solo?0:full?6:4):0)
             +(alert==null?0:84+(solo&&!building?0:4));
         InvalidateVisual();return true;
     }
@@ -116,12 +119,6 @@ internal sealed partial class PerfPanel:FrameworkElement {
         var parts=Get(key).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
         return n<parts.Length?parts[n].Replace('.',','):"—";
     }
-    static double Value(string s){
-        double n;return double.TryParse(s.TrimEnd('%').Replace(',','.'),NumberStyles.Float,ci,out n)?n:0;
-    }
-    string Low(string name){
-        return Word(name)=="—"?"—":Word(name)+" FPS   ·   "+Word(name,2)+" мс";
-    }
     static void Label(DrawingContext d,string s,double x,double mid,double size,Typeface font,Brush color,double limit,bool right=false){
         var t=new FormattedText(s,ci,FlowDirection.LeftToRight,font,size,color,1);
         if(t.Width>limit)t.SetFontSize(size*limit/t.Width);
@@ -132,14 +129,6 @@ internal sealed partial class PerfPanel:FrameworkElement {
     }
     static void Mark(DrawingContext d,double x,double y){
         for(int i=0;i<3;i++)d.DrawLine(new Pen(Ink((byte)(100+i*75),255,146,47),3),new Point(x+i*5,y+5),new Point(x+i*5+4,y-5));
-    }
-    static void Metric(DrawingContext d,string key,string v,int y){
-        Label(d,key,17,y,14,ui,light,132);Label(d,v,341,y,14,bold,white,190,true);
-    }
-    static void Meter(DrawingContext d,string key,string value,double ratio,int y){
-        Metric(d,key,value,y);
-        d.DrawRoundedRectangle(edge,null,new Rect(17,y+15,324,4),2,2);
-        if(ratio>0)d.DrawRoundedRectangle(orange,null,new Rect(17,y+15,Math.Min(1,ratio)*324,4),2,2);
     }
     static void Split(DrawingContext d,int x,int y1,int y2){
         d.DrawLine(rule,new Point(x+.5,y1),new Point(x+.5,y2));
@@ -158,7 +147,7 @@ internal sealed partial class PerfPanel:FrameworkElement {
             d.Pop();
         }
         if(building){
-            double y=solo?0:bottom?(alert==null?0:88):full?580:30;
+            double y=solo?0:bottom?(alert==null?0:88):full?314:30;
             d.PushTransform(new TranslateTransform(0,y));
             DrawProgress(d);
             d.Pop();
@@ -188,10 +177,10 @@ internal sealed partial class PerfPanel:FrameworkElement {
         if(ratio>0)d.DrawRoundedRectangle(orange,null,new Rect(14,BannerHeight-8,(Width-28)*ratio,3),2,2);
     }
     void DrawMetrics(DrawingContext d){
-        int r=full?12:8;
-        d.DrawRoundedRectangle(glass,rule,new Rect(.5,.5,Width-1,full?573:25),r,r);
+        int r=8;
+        d.DrawRoundedRectangle(glass,rule,new Rect(.5,.5,Width-1,full?307:25),r,r);
         string res=Get("Render").Replace("x","×").Replace(">","→");
-        string ms=Word("ms")=="—"?"—":Word("ms")+" мс";
+        string ms=Word("ms")=="—"?"—":Word("ms")+(english?" ms":" мс");
         if(!full){
             Mark(d,16,13);
             Label(d,Word("fps")=="—"?"—":Word("fps")+" FPS",39,13,16,num,white,54);
@@ -207,44 +196,74 @@ internal sealed partial class PerfPanel:FrameworkElement {
             Label(d,res,511,13,16,num,white,140,true);
             return;
         }
-        Mark(d,20,24);
-        Label(d,"Игра",42,24,13,bold,light,112);
-        Label(d,"MFG",207,24,13,bold,light,134);
-        Split(d,186,15,68);
+        string unit=english?" GB":" ГБ";
+        string game=english?"Game":"Игра";
         for(int i=0;i<2;i++){
-            int x=i==0?17:207;
+            int left=i==0?20:225;
+            Label(d,i==0?game:"MFG",left,39,14,bold,light,40);
             string rate=Word(i==0?"fps":"fg");
-            Label(d,rate,x,54,32,num,i==0?white:orange,87);
-            if(rate!="—")Label(d,"FPS",x+Math.Min(rate.Length*19+6,91),61,12,bold,light,35);
+            Label(d,rate,left+45,34,32,num,i==0?white:orange,75);
+            Label(d,"FPS",left+46+Math.Min(rate.Length*18,78),40,12,bold,light,32);
         }
-        d.DrawLine(rule,new Point(1,82.5),new Point(357,82.5));
-        d.PushTransform(new TranslateTransform(0,82));
-        DrawAdvisor(d,Advisor.Read(Get("limit"),english),358,false);
-        d.Pop();
-        d.PushTransform(new TranslateTransform(0,84));
-        foreach(int line in new[]{82,170,313})
-            d.DrawLine(rule,new Point(1,line+.5),new Point(357,line+.5));
-        Metric(d,"Время кадра",ms,102);
-        Metric(d,"1% low",Low("1% low"),125);
-        Metric(d,"Рендер",res,148);
-        Metric(d,english?"Frame time":"Время кадра",english?"last 12 s":"последние 12 с",191);
+        Split(d,201,16,54);
+        Label(d,english?"Render":"Рендер",20,74,13,ui,light,92);
+        Label(d,res,390,74,14,num,white,260,true);
+        var advice=Advisor.Read(Get("limit"),english);
+        string reason=advice.Title;
+        if(!english&&(reason=="Видеокарта"||reason=="Процессор"))reason=reason=="Видеокарта"?"Упор в GPU":"Упор в CPU";
+        var pen=new Pen(advice.Pressure?spike:orange,1.5);
+        d.DrawEllipse(null,pen,new Point(28,103),6,6);d.DrawLine(pen,new Point(28,103),new Point(31,99));
+        Label(d,reason,43,103,14,bold,pen.Brush,111);
+        double tx=53+Math.Min(111,new FormattedText(reason,ci,FlowDirection.LeftToRight,bold,14,white,1).Width);
+        var tip=new FormattedText(advice.Tip,ci,FlowDirection.LeftToRight,ui,12,light,1);
+        tip.MaxTextWidth=390-tx;tip.MaxLineCount=2;tip.Trimming=TextTrimming.CharacterEllipsis;
+        d.DrawText(tip,new Point(tx,103-tip.Height/2));
+        Label(d,english?"Frame time · 12 s":"Время кадра · 12 с",20,135,13,ui,light,230);
+        Label(d,ms,390,135,14,num,white,120,true);
+        var dash=new Pen(edge,1){DashStyle=DashStyles.Dash};
+        for(int i=0;i<3;i++)d.DrawLine(dash,new Point(20,157+i*14),new Point(390,157+i*14));
         string graph=Get("graph");
+        var stroke=new Pen(orange,2){LineJoin=PenLineJoin.Round};
+        var peak=new Pen(spike,2);
+        Point? previous=null;
         for(int i=0;i+1<graph.Length;i+=2){
             byte n;
-            if(!byte.TryParse(graph.Substring(i,2),NumberStyles.HexNumber,ci,out n))continue;
-            double dx=648.0/graph.Length,h=Math.Max(1,40.0*n/255);
-            d.DrawRoundedRectangle(h>25?spike:orange,null,new Rect(17+i/2*dx,247-h,Math.Max(1,dx-1),h),1,1);
+            if(!byte.TryParse(graph.Substring(i,2),NumberStyles.HexNumber,ci,out n)){previous=null;continue;}
+            var pt=new Point(20+370.0*i/Math.Max(2,graph.Length-2),186-38.0*n/255);
+            if(previous.HasValue)d.DrawLine(n>167||previous.Value.Y<161?peak:stroke,previous.Value,pt);
+            previous=pt;
         }
-        Metric(d,"0,1% low",Low("0.1% low"),269);
-        Metric(d,"Самый долгий кадр",Word("longest",2)=="—"?"—":Word("longest",2)+" мс",292);
-        Meter(d,"Видеокарта",Word("GPU"),Value(Word("GPU"))/100,335);
-        Meter(d,"Процессор",Word("CPU",2),Value(Word("CPU",2))/100,376);
-        double budget=Value(Word("DXGI budget")),used=Value(Word("VRAM",1));
-        string vram=Word("VRAM",1)=="—"?"—":Word("VRAM",1)+(budget>0?" из "+Word("DXGI budget"):"")+" ГБ";
-        Meter(d,"Бюджет VRAM",vram,budget>0?used/budget:0,417);
-        string ram=Word("RAM")=="—"?"—":Word("RAM")+(total>0?" из "+total.ToString("0.#",CultureInfo.GetCultureInfo("ru-RU")):"")+" ГБ";
-        Meter(d,"ОЗУ игры",ram,total>0?Value(Word("RAM"))/total:0,458);
-        d.Pop();
+        Label(d,"1% low",20,210,13,ui,light,48);
+        Label(d,Word("1% low")+" FPS",71,210,14,num,white,72);
+        Label(d,english?"0.1% low":"0,1% low",155,210,13,ui,light,61);
+        Label(d,Word("0.1% low")+" FPS",221,210,14,num,white,69);
+        Label(d,english?"Peak":"Пик",297,210,13,ui,light,34);
+        Label(d,Word("longest",2)+(english?" ms":" мс"),390,210,14,num,white,55,true);
+        d.DrawLine(rule,new Point(20,228),new Point(390,228));
+        string budget=Word("DXGI budget"),ram=Word("RAM");
+        string[] names={"GPU","CPU","VRAM",english?"RAM":"ОЗУ"};
+        string[] readings={Word("GPU"),Word("CPU",2),Word("VRAM",1)+(budget=="—"?"":" / "+budget)+unit,
+            ram+(total>0?" / "+Math.Round(total):"")+unit};
+        for(int i=0;i<4;i++){
+            int x=i%2==0?20:215,y=i<2?248:277;
+            DrawChip(d,x,y,i);
+            Label(d,names[i],x+23,y,13,bold,light,43);
+            Label(d,readings[i],x+175,y,14,num,white,109,true);
+        }
+    }
+    static void DrawChip(DrawingContext d,int x,int y,int i){
+        var pen=new Pen(light,1.2);
+        d.DrawRoundedRectangle(null,pen,new Rect(x+1,y-5,13,10),1,1);
+        if(i==0){d.DrawEllipse(null,pen,new Point(x+5,y),2,2);d.DrawEllipse(null,pen,new Point(x+11,y),1,1);}
+        else{
+            for(int j=0;j<3;j++){
+                double pin=x+4+j*3.5;
+                d.DrawLine(pen,new Point(pin,y+5),new Point(pin,y+7));
+                if(i==1)d.DrawLine(pen,new Point(pin,y-5),new Point(pin,y-7));
+                if(i>1)d.DrawLine(pen,new Point(pin,y-2),new Point(pin,y+2));
+            }
+            if(i==1)d.DrawRectangle(null,pen,new Rect(x+5,y-2,5,4));
+        }
     }
     static readonly Brush spike=Ink(255,255,144,117);
 }

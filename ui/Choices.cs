@@ -4,11 +4,33 @@ using System.Windows;
 using System.Windows.Media;
 
 internal sealed partial class SettingsPanel {
-    internal const int PanelWidth=1050;
+    internal const int PanelWidth=820;
     internal const int AddedWidth=PanelWidth-870;
-    internal const int TrackLeft=601+AddedWidth;
-    const int ChoiceRight=PanelWidth-36;
-    const int ChoiceMax=540;
+    internal const int TrackLeft=570;
+    const int ChoiceRight=PanelWidth-26;
+    const int LabelX=236;
+    const int RowWidth=578;
+    const int MaxGroup=ChoiceRight-LabelX-34; // gap plus changed marker
+    int openIndex=-1;
+    internal bool Picking {get{return openIndex>=0;}}
+    internal int pickY {get{return Math.Max(68,Math.Min(height-50-Current.Values.Length*34,rowY+rowH*(1+cursor[page]-top[page])));}}
+    void CloseChoice(){openIndex=-1;InvalidateVisual();}
+    void Pick(int delta){openIndex=(openIndex+delta+Current.Values.Length)%Current.Values.Length;InvalidateVisual();}
+    void SelectChoice(Point p,bool accept){
+        int i=(int)Math.Floor((p.Y-pickY)/34);
+        bool valid=p.X>=510&&p.X<794&&i>=0&&i<Current.Values.Length;
+        if(!accept){if(valid&&openIndex!=i){openIndex=i;InvalidateVisual();}return;}
+        CloseChoice();if(valid)SetIndex(i);
+    }
+    void DrawChoiceList(DrawingContext dc){
+        if(!Picking||Current==null)return;
+        Box(dc,510,pickY-4,284,Current.Values.Length*34+8,ink,12,line);
+        for(int i=0;i<Current.Values.Length;i++){
+            int y=pickY+34*i;
+            if(openIndex==i)Box(dc,516,y,272,33,tint,10);
+            Text(dc,Current.Values[i],526,y,254,34,14,Current.At==i?accent:white,true);
+        }
+    }
     Setting hoverRow;
     int hoverIndex=-1;
 
@@ -43,33 +65,29 @@ internal sealed partial class SettingsPanel {
     }
 
     internal sealed class ChoiceBar {
-        static readonly Typeface face=new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
         internal readonly string[] raw,labels;
         internal readonly int[] edges;
         internal readonly int font;
-        internal int Left {get{return edges[0]-4;}}
+        internal readonly bool drop;
+        internal int Left {get{return drop?ChoiceRight-230:edges[0];}}
         internal static double Measure(string label,int size){
-            return new FormattedText(label,Culture,FlowDirection.LeftToRight,face,size,Brushes.White,1).WidthIncludingTrailingWhitespace;
+            return new FormattedText(label,Culture,FlowDirection.LeftToRight,heavy,size,Brushes.White,1).WidthIncludingTrailingWhitespace;
         }
         internal ChoiceBar(Setting row){
             raw=row.Values;
-            labels=raw.Select(s=>ShortLabel(row.Key,s)).ToArray();
-            int[] need;
-            font=14;
-            for(;;){
-                int point=font;
-                need=labels.Select(v=>Math.Max(36,15+(int)Math.Ceiling(Measure(v,point)))).ToArray();
-                if(need.Sum()+8<=ChoiceMax||font==12)break;
-                font--;
+            labels=raw.Select(s=>(s.StartsWith("Авто (")||s.StartsWith("Auto ("))?ShortLabel(row.Key,s):s).ToArray();
+            int[] need=null;
+            int room=MaxGroup-(int)Math.Ceiling(Measure(row.Title,15));
+            for(int pass=0;pass<4;pass++){
+                font=pass==0?14:13;
+                int point=font,pad=pass==0?18:pass==1?14:10;
+                if(pass==3)labels=raw.Select(s=>ShortLabel(row.Key,s)).ToArray();
+                need=labels.Select(v=>Math.Max(38,pad+(int)Math.Ceiling(Measure(v,point)))).ToArray();
+                if(need.Sum()<=room)break;
             }
-            int width=Math.Min(ChoiceMax,Math.Max(346,need.Sum()+8));
-            edges=new int[need.Length+1];
-            int total=need.Sum(),running=0;
-            for(int i=0;i<need.Length;i++){
-                edges[i]=ChoiceRight-width+4+(int)Math.Round(running+(width-8-total)*i/(double)need.Length);
-                running+=need[i];
-            }
-            edges[need.Length]=ChoiceRight-4;
+            drop=need.Sum()>room||row.Key=="upscaler_mode"||labels.Length>6;
+            edges=new int[need.Length+1];edges[need.Length]=ChoiceRight;
+            for(int i=need.Length-1;i>=0;i--)edges[i]=edges[i+1]-need[i];
         }
         internal int Hit(double x){
             for(int i=0;i<labels.Length;i++)if(x>=edges[i]&&x<edges[i+1])return i;
@@ -81,8 +99,8 @@ internal sealed partial class SettingsPanel {
         return row.Bar;
     }
     int ValueAt(Setting row,Point p){
-        double y=p.Y-rowY-(cursor[page]-top[page])*rowH-(Searching?9:0);
-        return row!=null&&row.Kind=="choice"&&y>=7&&y<43?Options(row).Hit(p.X):-1;
+        double y=p.Y-rowY-(cursor[page]-top[page])*rowH-(Searching?7:0);
+        return row!=null&&row.Kind=="choice"&&!Options(row).drop&&y>=4&&y<38?Options(row).Hit(p.X):-1;
     }
     void HoverChoice(Setting row,int index){
         if(index<0)row=null;
@@ -91,25 +109,25 @@ internal sealed partial class SettingsPanel {
     }
     void DrawChoices(DrawingContext dc,Setting row,double y,bool focus){
         var bar=Options(row);
-        int start=bar.Left;
-        Box(dc,start,y+7,ChoiceRight-start,36,Paint("#000000",.26),8,line);
+        if(bar.drop){
+            Text(dc,row.Value,bar.Left,y,210,42,14,white,true,TextAlignment.Right);
+            Symbol(dc,19,ChoiceRight-14,y+14,14,accent);
+            return;
+        }
         for(int i=0;i<bar.labels.Length;i++){
             int x=bar.edges[i],w=bar.edges[i+1]-x;
             bool selected=row.At==i,over=focus&&row==hoverRow&&hoverIndex==i;
-            if(selected||over)Box(dc,x,y+11,w,28,selected?accent:Paint("#FFFFFF",.08),4);
-            if(i>0&&!selected&&row.At!=i-1)Box(dc,x,y+17,1,16,line);
-            Text(dc,bar.labels[i],x,y,w,50,bar.font,selected?ink:over?white:soft,true,TextAlignment.Center);
+            Pill(dc,bar.labels[i],x,y,w,bar.font,selected,over);
         }
+    }
+    void Pill(DrawingContext dc,string label,double x,double y,double width,int font,bool selected,bool over){
+        if(selected||over)Box(dc,x+1,y+7,width-2,28,selected?(over?hotTint:choiceTint):Paint("#FFFFFF",.08),14);
+        Text(dc,label,x,y,width,42,font,selected?choiceText:over?white:dim,true,TextAlignment.Center);
     }
     void ChoiceHelp(DrawingContext dc,Setting row,int textSize){
         int i=hoverRow==row&&hoverIndex>=0&&hoverIndex<row.Values.Length?hoverIndex:row.At;
-        string label=row.Values[i]+"  ·  ";
-        var t=new FormattedText(label+row.Help,Culture,FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"),textSize,soft,1);
-        t.SetForegroundBrush(accent,0,label.Length);
-        t.SetFontWeight(FontWeights.SemiBold,0,label.Length);
-        t.MaxTextWidth=538+AddedWidth;t.MaxTextHeight=92;t.MaxLineCount=3;
-        t.Trimming=TextTrimming.CharacterEllipsis;
-        dc.DrawText(t,new Point(303,594));
+        string title=row.Title;
+        if(Options(row).drop||ShortLabel(row.Key,row.Values[i])!=row.Values[i])title+="  ·  "+row.Values[i];
+        HelpText(dc,title,row.Help);
     }
 }

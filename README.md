@@ -1,16 +1,22 @@
-# Vodka Patch 0.8.1
+# Vodka Patch 0.8.1.1
 
-**[Скачать для Windows x64 · 19,9 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1) · [English](#installation)
+**[Скачать для Windows x64 · 20,1 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1.1/Vodka-Patch-0.8.1.1.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1.1) · [English](#installation)
 
 Неофициальное меню для **[VODKA 0.8.1](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1)**. Это проект сообщества, не связанный с командой VODKA.
 
-### Новое в 0.8.1
+### Новое в 0.8.1.1
 
-В F10 добавлены лимит 120 FPS, резкость NVIDIA NIS и подсказка о фактической работе генерации кадров. График в подробном F9 охватывает 12 секунд. Сохранились поиск, переключение языка и перемещение F10 за шапку.
+При 2560 × 1440 и масштабе 100% окно F10 занимает 902 × 722 пикселя. Названия разделов остались слева, сведения о ПК переехали под них. Для активных значений и разделов используется полупрозрачная подсветка. Подпись, отметка об изменении и кнопки получили отдельное место. Для длинных списков доступно раскрывающееся меню.
 
-[Сравнение с интерфейсом VODKA](COMPARISON.md) · [Что изменилось](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1)
+Подробный F9 справа стал ниже на 266 пикселей. В нём остались график за 12 секунд, подсказка о том, что ограничивает FPS, и показатели нагрузки и памяти.
 
-![Диагностика при ограничении FSR](previews/limited81.png)
+Если уже установлен **Vodka Patch 0.8.1**, достаточно запустить новый установщик поверх него. В составе пакета изменился только VodkaMenu.exe. Номер 0.8.1.1 относится к патчу, версия самой VODKA остаётся 0.8.1.
+
+[Сравнение с интерфейсом VODKA](COMPARISON.md) · [Что изменилось](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1.1)
+
+![F10 — графика и детализация текстур](previews/graphics.png)
+
+![F9 — подробная панель](previews/full.png)
 
 ### Установка
 
@@ -26,7 +32,7 @@
 
 ### Installation
 
-[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1.exe) for **VODKA v0.8.1 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
+[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1.1/Vodka-Patch-0.8.1.1.exe) for **VODKA v0.8.1 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
 
 Configure the stock launcher first, or build the matching runner in Americas Launcher. Close the game and launchers, verify the release checksum and run the installer. Select the matching installations and click **Установить** (Install). The installer is unsigned. It replaces the runner, adds a WPF helper and replaces the standalone VODKA launcher for shared profiles. Americas Launcher itself stays unchanged. Installation rollback is temporary. Keep your own copy of any settings you need to restore later.
 
@@ -37,11 +43,13 @@ The patch contains no game files, personal presets or proprietary runtime DLLs. 
 The images below are UI renders with test data. Some unchanged features are illustrated with earlier builds.
 
 
-## New in 0.8.1
+## New in 0.8.1.1
 
-The patch now pairs with VODKA 0.8.1. New options include the 120 FPS cap and NIS sharpening. The generation hint shows the observed rate, available backends and the automatic choice. Detailed F9 shows a 12-second graph.
+This UI revision still targets VODKA 0.8.1. Run the new installer over Patch 0.8.1 with the game and launchers closed. Only VodkaMenu.exe changed in the payload. The runner and standalone launcher match the previous release.
 
-[Compare the layouts at 1440p](COMPARISON.md) · [Release notes](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1)
+F10 uses a smaller movable panel with a labeled sidebar, hardware details, embedded Manrope and Inter fonts and translucent selection highlights. Labels reserve room for the modified indicator. Longer sets of values open in a list. The detailed F9 panel fits the 12-second graph, limiting factor and four resource readings into 410 × 308 pixels.
+
+[Compare the layouts at 1440p](COMPARISON.md) · [Release notes](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.8.1.1)
 
 ![Generation status](previews/dlss81-en.png)
 
@@ -51,9 +59,9 @@ Press **Ctrl+F** or click the field in the header. Each result shows its origina
 
 ![F10 search results for DLSS with inline quality controls](previews/search81.png)
 
-| Find actions by assigned key | Search in Russian |
+| Find camera controls | Search in Russian |
 | --- | --- |
-| ![Space key matches](previews/search-key.png) | ![Russian sprint search](previews/bindings.png) |
+| ![Camera search](previews/search-key.png) | ![Russian sprint search](previews/bindings.png) |
 
 ## Presets
 
@@ -113,9 +121,11 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.8.1](https://github.com/skuza-oss/vodka/tree/da4549a766325faecbd58d7c0b830b1614d2b44b). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
 
-Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.8.1.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1/Vodka-Patch-0.8.1-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
+Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.8.1.1.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.8.1.1/Vodka-Patch-0.8.1.1-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
 
-Testing covers simulated profile exchange, menu rendering, switching presets, clean installation, upgrade and rollback on isolated Windows fixtures. Live gameplay and performance across GPUs have not been independently verified for this release.
+For this revision, tests covered WPF rendering, selection, search, shared profiles, HUD placement and upgrades from 0.8.1 in isolated Windows fixtures. We checked both launchers separately and together, repeat installation and rollback with a locked file. The images use sample data. We did not test a live game session or measure performance.
 
-VODKA is distributed under [GPL-3.0-or-later](LICENSE). See [Lucide](LICENSE-Lucide) for the UI icon license and [third-party notices](licenses) for bundled attributions.
+The release used the previous verified payload to preserve the exact runner and launcher. For this build path, prepare the build tree as above, run ui/panel-build.ps1, set VODKA_VERIFIED_081 to the path of the original 0.8.1 patch installer and run patch/patch-build.ps1. The packaging script checks its pinned SHA-256 and verifies the archive manifest. Leave that variable unset for a full source build.
+
+VODKA is distributed under [GPL-3.0-or-later](LICENSE). See [Lucide](LICENSE-Lucide) for the UI icon license and [third-party notices](licenses) for bundled attributions. The embedded static font instances are derived from [Manrope](ui/fonts/manrope-LICENSE.txt) and [Inter](ui/fonts/inter-LICENSE.txt) under the SIL Open Font License 1.1.
 

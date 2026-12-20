@@ -9,8 +9,8 @@ using System.Collections.Generic;
 class PanelCheck {
     static void Require(bool expected,string name){if(!expected)throw new Exception(name);Console.WriteLine("OK "+name);}
     static void Render(SettingsPanel p,string file){
-        p.Measure(new Size(1050,p.height));p.Arrange(new Rect(0,0,1050,p.height));p.UpdateLayout();
-        var image=new RenderTargetBitmap(1050,p.height,96,96,PixelFormats.Pbgra32);
+        p.Measure(new Size(820,p.height));p.Arrange(new Rect(0,0,820,p.height));p.UpdateLayout();
+        var image=new RenderTargetBitmap(820,p.height,96,96,PixelFormats.Pbgra32);
         image.Render(p);
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
         using(var fileStream=File.Create(file))encoder.Save(fileStream);
@@ -67,9 +67,9 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(6);
         p.ActionKey(2);p.SetIndex(9);p.ActionKey(2);p.SetIndex(2);
         p.ActionKey(2);p.SetIndex(0);Require(!p.motion,"motion");
-        p.ActionKey(2);p.SetIndex(0);Require(p.height==652,"hide descriptions");
+        p.ActionKey(2);p.SetIndex(0);Require(p.height==580,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
-        var restored=new SettingsPanel(file);Require(restored.height==652&&restored.scale==115&&!restored.motion,"load UI settings");
+        var restored=new SettingsPanel(file);Require(restored.height==580&&restored.scale==115&&!restored.motion,"load UI settings");
     }
     static void Check81(){
         var ini=Path.GetFullPath("sample/test81-"+Guid.NewGuid().ToString("N")+".ini");
@@ -77,6 +77,26 @@ class PanelCheck {
         p.cpu="Core Ultra 7 270K Plus";p.ram="64";p.gpu="GeForce RTX 5070 Ti";
         var sent=new List<string>();p.Send=sent.Add;
         foreach(var line in File.ReadAllLines("sample/menu81.tsv"))p.Receive(line);
+        p.vram="16";
+        p.Receive("PRESETS\tУльтра Плюс PS5 Pro\tНатив\tУльтра Плюс PS5 Pro");
+        p.Go(1);Render(p,"sample/textures811.png");p.Go(2);
+        int checkedLabels=0;
+        foreach(bool en in new[]{true,false}){
+            p.SetMenuLanguage(en);
+            for(int section=0;section<=7;section++){
+                p.Go(section);
+                foreach(var row in p.List){
+                    if(SettingsPanel.ChoiceBar.Measure(row.Title,p.LabelSize(row))>p.LabelWidth(row))
+                        throw new Exception("title overflows "+row.Title);
+                    if(row.Key=="texture_detail"){
+                        var bar=SettingsPanel.Options(row);
+                        Require(!bar.drop&&bar.Left-236-SettingsPanel.ChoiceBar.Measure(row.Title,p.LabelSize(row))-13>=20,"texture spacing with marker");
+                    }
+                    checkedLabels++;
+                }
+            }
+        }
+        Require(checkedLabels>300,"measured RU/EN label bounds incl. hover and marker "+checkedLabels);
         p.Receive("PRESETS\tNative\tNative\tPerformance");p.Receive("SYNC\t1");p.Receive("SHOW");
         p.Go(2);
         Require(p.List.Count(r=>r.Key=="frame_generation")==1,"one generator multiplier row");
@@ -99,10 +119,10 @@ class PanelCheck {
         Render(p,"sample/dlss81.png");
         p.SetMenuLanguage(true);Render(p,"sample/dlss81-en.png");
         var bounds=p.GameBounds(0,0,2560,1440);
-        Require(bounds.Width==1407&&bounds.Height==1016,"F10 at 1440p 100%");
-        var scaled=new RenderTargetBitmap(1407,1016,96,96,PixelFormats.Pbgra32);
+        Require(bounds.Width==902&&bounds.Height==722,"F10 at 1440p 100%");
+        var scaled=new RenderTargetBitmap(902,722,96,96,PixelFormats.Pbgra32);
         var scene=new DrawingVisual();
-        using(var dc=scene.RenderOpen()){dc.DrawRectangle(new VisualBrush(p),null,new Rect(0,0,1407,1016));}
+        using(var dc=scene.RenderOpen()){dc.DrawRectangle(new VisualBrush(p),null,new Rect(0,0,902,722));}
         scaled.Render(scene);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(scaled));
         using(var fileStream=File.Create("sample/match81.png"))encoder.Save(fileStream);
         p.SetMenuLanguage(false);
@@ -136,13 +156,13 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(1);Require(sent.Last()=="SET g44 1","right stick linear");
         p.SetQuery("геймпад");Require(p.List.Count(r=>r.Key.Contains("_stick_"))==4,"stick search");
         p.ActionKey(32);p.OpenPresets();Render(p,"sample/profiles25.png");
-        p.PresetClick(new Point(600,150),false);Require(p.dialog==1,"cannot remove active profile");
-        p.PresetClick(new Point(600,193),false);Require(p.dialog==5&&p.target=="Ультра","inactive deletion confirms");
-        p.ActionKey(32);p.PresetClick(new Point(310,320),false);
+        p.PresetClick(new Point(550,135),false);Require(p.dialog==1,"cannot remove active profile");
+        p.PresetClick(new Point(550,180),false);Require(p.dialog==5&&p.target=="Ультра","inactive deletion confirms");
+        p.ActionKey(32);p.PresetClick(new Point(310,307),false);
         Require(p.dialog==2&&sent.Last()=="NAMING 1","save as on left half");
         p.ActionKey(32);p.ActionKey(32);p.SetMenuLanguage(true);
         p.OpenPresets();Render(p,"sample/profiles25-en.png");p.ActionKey(32);
-        p.Receive("SYNC\t0");p.OpenPresets();p.PresetClick(new Point(310,320),false);
+        p.Receive("SYNC\t0");p.OpenPresets();p.PresetClick(new Point(310,307),false);
         Require(p.dialog==3,"Americas has manual Save");
         File.Delete(ini);
     }
@@ -157,7 +177,7 @@ class PanelCheck {
         p.Go(5);p.Wheel(-1800);
         string previous=p.Current.Id;
         var left=System.Windows.Input.MouseButton.Left;
-        p.PointerDown(new Point(712,40),0,left,true);
+        p.PointerDown(new Point(540,32),0,left,true);
         Require(sent.Last()=="NAMING 1"&&!p.moving,"search focus in header");
         p.SetQuery("камера");Render(p,"sample/search24.png");
         Require(p.List.Any(r=>r.Id=="c27")&&p.List.Any(r=>r.Id=="x4"),"camera search across pages");
@@ -165,7 +185,7 @@ class PanelCheck {
         p.Receive("FIND");p.Receive("TYPE\t8\t0");
         Require(p.page==5&&p.Current.Id==previous,"clear restores original selection");
         p.SetQuery("шифт");Require(p.Current.Id=="c14","Shift alias");
-        p.PointerDown(new Point(970,186),0,left,true);
+        p.PointerDown(new Point(763,144),0,left,true);
         Require(sent.Last()=="SET c14 0","direct rebind");
         foreach(var row in rows)p.Receive(row);
         p.SetQuery("R");Require(p.List.Count==1&&p.Current.Id=="c18","literal key");
@@ -173,9 +193,9 @@ class PanelCheck {
         p.SetQuery("инверсия");p.ActionKey(16);Require(sent.Last()=="SET c2 1","direct switch");
         p.SetQuery("бег");Render(p,"sample/run24.png");
         Require(p.List[1].Id=="c3","sprint mode follows exact title match");
-        p.PointerDown(new Point(997,258),0,left,true);
+        p.PointerDown(new Point(770,200),0,left,true);
         Require(sent.Last()=="SET c3 3","choice hit geometry in results");
-        p.SetQuery("размер шрифта");p.SetIndex(4);Require(p.Current.Value=="19 пкс","interface setting");
+        p.SetQuery("размер шрифта");p.SetIndex(4);Require(p.Current.Value=="16 пкс","interface setting");
         p.SetQuery("ФПС");Require(p.List.Any(r=>r.Key=="perf_alerts"),"FPS alias");
         p.SetQuery("ничегонет123");Render(p,"sample/empty24.png");
         Require(p.Current==null,"empty results");
@@ -185,7 +205,7 @@ class PanelCheck {
         p.Receive("SHOW");Require(id==p.Current.Id&&p.query=="тени","snapshot keeps query and selection");
         p.SetMenuLanguage(true);p.SetQuery("прыжок");Require(p.Current.Id=="c19","RU query in English");
         p.SetQuery("DLSS");Render(p,"sample/search24-en.png");
-        p.PointerDown(new Point(850,40),0,left,true);
+        p.PointerDown(new Point(655,32),0,left,true);
         Require(p.page==5&&p.Current.Id==previous,"clear button");
         p.SetQuery("vsh1");p.ActionKey(16);
         Require(p.page==8&&p.scheduled==null,"maintenance opened without automatic cleanup");
@@ -257,9 +277,9 @@ class PanelCheck {
         p.OpenPresets();p.PresetClick(new Point(760,345),false);p.PresetClick(pt,false);
         Require(sent.Last().EndsWith("\tg13,g12,g55"),"select all");
         p.Receive("SAVED\tOK");refresh(13);p.OpenPresets();
-        p.Wheel(-1200);p.PresetClick(new Point(310,538),false);
+        p.Wheel(-1200);p.PresetClick(new Point(240,432),false);
         p.SetMenuLanguage(true);Render(p,"sample/compare22-en.png");
-        p.PresetClick(new Point(650,650),false);
+        p.PresetClick(new Point(650,533),false);
         Require(sent.Last().EndsWith("\tk_key12"),"scroll and select last");
         p.Receive("PRESET_ERROR\tНастройки изменились.");p.ActionKey(32);
         refresh(0);p.OpenPresets();
@@ -321,8 +341,8 @@ class PanelCheck {
         foreach(var line in File.ReadAllLines("sample/menu23.tsv"))p.Receive(line);
         var left=System.Windows.Input.MouseButton.Left;
         var orig=p.GameBounds(-1080,-417,2560,1440);
-        Require(p.CanMove(new Point(42,40))&&!p.CanMove(new Point(770,40))&&p.CanMove(new Point(608,40))&&!p.CanMove(new Point(260,40))
-            &&!p.CanMove(new Point(923,40))&&!p.CanMove(new Point(1014,40)),"button exclusions");
+        Require(p.CanMove(new Point(42,40))&&!p.CanMove(new Point(530,40))&&p.CanMove(new Point(458,40))&&!p.CanMove(new Point(260,40))
+            &&!p.CanMove(new Point(732,40))&&!p.CanMove(new Point(792,40)),"button exclusions");
         p.PointerDown(new Point(42,40),-1020,left,true,-358);
         p.MoveTo(-720,-248);p.FinishDrag();
         Rect moved=new SettingsPanel(menu).GameBounds(-1080,-417,2560,1440);
@@ -417,14 +437,19 @@ class PanelCheck {
                     int old=r.At;rows++;
                     var bar=SettingsPanel.Options(r);
                     if(bar.labels.Distinct().Count()!=r.Values.Length)throw new Exception("ambiguous "+r.Key);
-                    double y=157+Math.Min(i,7)*51+25;
+                    double y=116+Math.Min(i,9)*42+21;
                     for(int k=0;k<bar.labels.Length;k++){
                         if(SettingsPanel.ChoiceBar.Measure(bar.labels[k],bar.font)>bar.edges[k+1]-bar.edges[k]-3)
                             throw new Exception("clipped "+r.Key+" "+bar.labels[k]);
                         double x=(bar.edges[k]+bar.edges[k+1])/2.0;
                         var pt=new Point(x,y);sent.Clear();r.At=(k+1)%bar.labels.Length;
-                        p.PointerMove(pt,x);
-                        p.PointerDown(pt,x,System.Windows.Input.MouseButton.Left,true);
+                        if(bar.drop){
+                            p.PointerDown(new Point(740,y),740,System.Windows.Input.MouseButton.Left,true);
+                            if(!p.Picking)throw new Exception("choice list "+r.Key);
+                            pt=new Point(612,p.pickY+34*k+17);
+                        }
+                        p.PointerMove(pt,pt.X);
+                        p.PointerDown(pt,pt.X,System.Windows.Input.MouseButton.Left,true);
                         if(sent.Single()!="SET "+r.Id+" "+r.Codes[k]||r.At!=k)
                             throw new Exception("wrong code "+r.Key+" "+k);
                         picks++;
@@ -473,7 +498,7 @@ class PanelCheck {
         p.Receive("INPUT\t128\t0");
         var tab=FramePixels(p);
         Require(!tab.SequenceEqual(entered),"F10 Tab redraws section");
-        p.PointerDown(new Point(120,130),120,System.Windows.Input.MouseButton.Left,true);
+        p.PointerDown(new Point(120,92),120,System.Windows.Input.MouseButton.Left,true);
         var click=FramePixels(p);
         Require(p.page==0&&!click.SequenceEqual(tab),"F10 mouse click redraws page");
         p.PointerMove(new Point(480,240),480);
@@ -523,13 +548,13 @@ class PanelCheck {
         }
         panel.FinishDrag();Require(panel.scale==75,"smooth return");
         panel.ActionKey(8);Require(panel.scale==76,"1% keyboard step");panel.ActionKey(4);
-        Require(!SettingsPanel.InHeader(new Point(242,42))&&SettingsPanel.InHeader(new Point(254,42))&&!SettingsPanel.InHeader(new Point(475,42)),"preset header hit area");
+        Require(!SettingsPanel.InHeader(new Point(208,42))&&SettingsPanel.InHeader(new Point(254,42))&&!SettingsPanel.InHeader(new Point(475,42)),"preset header hit area");
         panel.OpenPresets();Render(panel,"sample/list14.png");
-        panel.PresetClick(new Point(597,151),false);
+        panel.PresetClick(new Point(550,135),false);
         Require(panel.dialog==5&&panel.target=="мой1","trash opens confirmation");
         Render(panel,"sample/delete14.png");
         panel.ActionKey(16);Require(panel.dialog==1&&sent.Count==0,"default Enter cancels delete");
-        panel.PresetClick(new Point(597,193),false);
+        panel.PresetClick(new Point(550,180),false);
         panel.PresetClick(new Point(490,256),false);
         Require(sent.Single()=="PRESET\tDELETE\tмой 2","delete selected name only");
         panel.Receive("PRESETS\tмой1\tмой1");panel.Receive("SAVED\tOK");
@@ -557,9 +582,9 @@ class PanelCheck {
         p.Go(0);p.ActionKey(2);
         Require(p.Current.Kind=="display"&&p.Current.Values.Length==4,"fullscreen choice");
         Shot(p,"display15");
-        p.PointerDown(new Point(930,230),750,System.Windows.Input.MouseButton.Left,true);
+        p.PointerDown(new Point(740,179),750,System.Windows.Input.MouseButton.Left,true);
         Require(sent.Last()=="SET g1 3","trial requested with embedded pointer");
-        p.PointerDown(new Point(840,230),660,System.Windows.Input.MouseButton.Left,true);
+        p.PointerDown(new Point(630,179),660,System.Windows.Input.MouseButton.Left,true);
         Require(sent.Last()=="SET g1 2","windowed pointer");
         p.ActionKey(4);Require(sent.Last()=="SET g1 1","borderless keyboard");
         p.SetMenuLanguage(true);Shot(p,"display15en");
@@ -600,7 +625,7 @@ internal sealed partial class PanelWindow {
                     using(var capture=new MemoryStream()){
                         w.PaintFrame(new Position(),box,capture);
                         if(!hud){w.Dispatch("TRIAL 0");w.PaintFrame(new Position(),box,capture);}
-                        if(capture.Length!=4*(hud?522*26:456*204+1050*758))throw new Exception("incomplete frame");
+                        if(capture.Length!=4*(hud?522*26:456*204+820*656))throw new Exception("incomplete frame");
                         if(hud){
                             foreach(int mode in new[]{0,1,2,3}){
                                 w.Dispatch("F9\t"+mode+"\t100\tfps=31\tbuild=86364/117623");
@@ -611,11 +636,11 @@ internal sealed partial class PanelWindow {
                     w.Dispatch("HIDE");w.Dispatch("INFRAME 0");
                 }finally{Console.SetOut(measure);}
                 string text=output.ToString();
-                if(hud)foreach(string marker in new[]{"408 37 1076 12","522 67 1019 2","522 67 1019 1371","358 617 2190 12"}){
+                if(hud)foreach(string marker in new[]{"408 37 1076 12","522 67 1019 2","522 67 1019 1371","410 351 2138 12"}){
                     if(!text.Contains("PIXELS "+marker))throw new Exception("Bad embedded progress placement "+text);
                 }
                 if(!text.Contains("CLEAR")||!text.Contains(hud?"PIXELS 522 26 1019 2":"PIXELS 456 204 1052 618")||
-                    (!hud&&!text.Contains("PIXELS 1050 758 12 12")))throw new Exception(text);
+                    (!hud&&!text.Contains("PIXELS 820 656 12 12")))throw new Exception(text);
                 Console.WriteLine("OK embedded header, dimensions and clear "+(hud?"F9":"F10"));
             }
         }

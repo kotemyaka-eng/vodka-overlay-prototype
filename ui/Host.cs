@@ -63,7 +63,7 @@ internal sealed partial class PanelWindow:Window {
         timer.Tick+=(s,e)=>FollowGame();
         if(performance)return;
         var gpu=new Thread(()=>{
-            string cpu="—",video="—",ram="—";
+            string cpu="—",video="—",ram="—",vram="—";
             try{
                 using(var query=new ManagementObjectSearcher("SELECT Name FROM Win32_Processor")){
                     var name=query.Get().Cast<ManagementObject>().Select(m=>Convert.ToString(m["Name"])).FirstOrDefault();
@@ -81,10 +81,21 @@ internal sealed partial class PanelWindow:Window {
                 using(var query=new ManagementObjectSearcher("SELECT Name FROM Win32_VideoController")){
                     var names=query.Get().Cast<ManagementObject>().Select(m=>Convert.ToString(m["Name"]));
                     var name=names.FirstOrDefault(n=>n.Contains("RTX"))??names.FirstOrDefault();
-                    if(name!=null)video=name.Replace("NVIDIA ","");
+                    if(name!=null){
+                        video=name.Replace("NVIDIA ","");
+                        using(var adapters=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}")){
+                            if(adapters!=null)foreach(string key in adapters.GetSubKeyNames().Where(k=>k.Length==4&&k.All(Char.IsDigit))){
+                                using(var card=adapters.OpenSubKey(key)){
+                                    if(card==null||!String.Equals(name,card.GetValue("DriverDesc") as string,StringComparison.OrdinalIgnoreCase))continue;
+                                    var bytes=card.GetValue("HardwareInformation.qwMemorySize");
+                                    if(bytes is long&&(long)bytes>0)vram=Math.Round((long)bytes/1073741824d).ToString("0");
+                                }
+                            }
+                        }
+                    }
                 }
             }catch(Exception){}
-            Dispatcher.BeginInvoke((Action)(()=>{panel.gpu=video;panel.cpu=cpu;panel.ram=ram;panel.InvalidateVisual();dirty=true;}));
+            Dispatcher.BeginInvoke((Action)(()=>{panel.gpu=video;panel.vram=vram;panel.cpu=cpu;panel.ram=ram;panel.InvalidateVisual();dirty=true;}));
         }){IsBackground=true};
         gpu.Start();
     }

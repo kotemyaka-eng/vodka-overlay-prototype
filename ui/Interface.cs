@@ -20,9 +20,9 @@ internal sealed partial class SettingsPanel {
             }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
-    bool CloseAt(Point p){return p.Y>=22&&p.Y<67&&p.X>=807+AddedWidth&&p.X<853+AddedWidth;}
+    bool CloseAt(Point p){return new Rect(772,12,36,40).Contains(p);}
     internal bool CanMove(Point p){
-        return p.Y>=0&&p.Y<87&&p.X>=0&&p.X<PanelWidth&&!SearchAt(p)&&!InHeader(p)&&!LanguageAt(p)&&!CloseAt(p)
+        return p.Y>=0&&p.Y<64&&p.X>=0&&p.X<PanelWidth&&!SearchAt(p)&&!InHeader(p)&&!LanguageAt(p)&&!CloseAt(p)
             &&dialog==0&&!serviceConfirm&&waiting=="";
     }
     void BeginMove(double x,double y){
@@ -46,7 +46,7 @@ internal sealed partial class SettingsPanel {
     double baseZoom=1,limit=2,startX,origin,dragBase,dragLimit,preview;
     internal double PreviewScale {get{return sizing?preview:scale;}}
     internal Rect GameBounds(int x,int y,int width,int h){
-        baseZoom=Math.Min(1.34,Math.Max(.75,Math.Min(width/1590.0,h/930.0)));
+        baseZoom=Math.Min(1.1,Math.Max(.75,Math.Min(width/1760.0,h/990.0)));
         limit=Math.Min((width-24)/(double)PanelWidth,(h-24)/(double)height);
         double factor=Math.Min(baseZoom*PreviewScale/100,limit);
         double w=Math.Round(PanelWidth*factor),ph=Math.Round(height*factor);
@@ -95,7 +95,7 @@ internal sealed partial class SettingsPanel {
             "Color of highlights, sliders and selected controls.","Fade the menu in and out.",
             "Show help below the selected setting.","Choose a new key. Press Esc to cancel. On a controller use LB and Menu."};
         for(int i=0;i<list.Count;i++){list[i].Title=labels[i];list[i].Help=hint[i];}
-        list[1].Values=Enumerable.Range(15,7).Select(i=>i+" px").ToArray();
+        list[1].Values=Enumerable.Range(12,7).Select(i=>i+" px").ToArray();
         list[3].Values=new[]{"Orange","Blue","Purple","Coral","Amber"};
         list[4].Values=list[5].Values=new[]{"Off","On"};
     }
@@ -119,28 +119,50 @@ internal sealed partial class SettingsPanel {
         if(note.Contains("Название"))return "Use up to 24 letters, numbers and spaces.";
         return "Could not update the preset. Check file access and try again.";
     }
-    bool LanguageAt(Point p){return p.Y>=25&&p.Y<63&&p.X>=700+AddedWidth&&p.X<792+AddedWidth;}
+    bool LanguageAt(Point p){return new Rect(684,12,80,40).Contains(p);}
+    void DrawHardware(DrawingContext dc){
+        int y=NavY(7)-80;
+        Box(dc,8,y,193,1,line);
+        string unit=L(" ГБ"," GB");
+        for(int i=0;i<3;i++)Symbol(dc,16+(i==1?-14:i==2?1:0),18,y+13+21*i,15,i==0?accent:dim);
+        double width=Math.Max(140,Math.Min(150,new FormattedText(cpu,Culture,FlowDirection.LeftToRight,hardware,13,dim,1).Width));
+        string[] words=gpu.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+        double total=words.Sum(s=>new FormattedText(s,Culture,FlowDirection.LeftToRight,hardware,13,white,1).Width);
+        if(words.Length>=3&&total+3*(words.Length-1)<=width&&width-total<32){
+            double x=41;
+            foreach(string word in words){
+                var text=new FormattedText(word,Culture,FlowDirection.LeftToRight,hardware,13,white,1);
+                dc.DrawText(text,new Point(x,y+20-text.Height/2));
+                x+=text.Width+(width-total)/(words.Length-1);
+            }
+        }else Text(dc,gpu,41,y+9,width,22,13,white,true,TextAlignment.Left,false,"Inter");
+        Text(dc,cpu,41,y+30,150,22,13,dim,true,TextAlignment.Left,false,"Inter");
+        var video="VRAM "+vram+unit;
+        var memory=L("ОЗУ ","RAM ")+ram+unit;
+        var a=new FormattedText(video,Culture,FlowDirection.LeftToRight,hardware,12,soft,1);
+        var b=new FormattedText(memory,Culture,FlowDirection.LeftToRight,hardware,12,soft,1);
+        if(a.Width+b.Width+10>width){
+            double font=12*(width-10)/(a.Width+b.Width);
+            a.SetFontSize(font);b.SetFontSize(font);
+        }
+        dc.DrawText(a,new Point(41,y+62-a.Height/2));
+        dc.DrawText(b,new Point(41+width-b.Width,y+62-b.Height/2));
+        Box(dc,Math.Round(41+(width+a.Width-b.Width)/2),y+56,1,12,line);
+    }
     void DrawHeader(DrawingContext dc){
-        for(int i=0;i<3;i++){dc.PushOpacity(.33+i*.33);dc.DrawLine(new Pen(accent,5),new Point(23+i*8,55),new Point(31+i*8,33));dc.Pop();}
-        Text(dc,L("НАСТРОЙКИ","SETTINGS"),58,0,158,90,24,white,true,TextAlignment.Left,false,"Bahnschrift");
-        Box(dc,PresetLeft,16,PresetWidth,56,Modified?tint:Paint("#FFFFFF",.07),8,dialog!=0||Modified?accent:line);
-        if(Modified){
-            dc.DrawEllipse(accent,null,new Point(PresetLeft+17,30),3,3);
-            Text(dc,L("Изменён · ","Modified · ")+changes.Count,PresetLeft+27,20,PresetWidth-66,20,13,accent,true);
-        }else Text(dc,sharedProfiles?L("Общий профиль","Shared profile"):L("Пресеты","Presets"),PresetLeft+14,20,PresetWidth-54,20,12,dim);
-        Text(dc,selected==""?(sharedProfiles?L("По умолчанию","Default"):L("Без пресета","No preset")):selected,PresetLeft+14,38,PresetWidth-54,25,16,dialog!=0?accent:white,true);
-        Symbol(dc,19,PresetLeft+PresetWidth-32,34,19,accent);
-        Box(dc,242,14,1,60,line);
-        Box(dc,494,14,1,60,line);
-        Symbol(dc,2,514,15,17,dim);Text(dc,cpu,541,11,143,24,14,soft,true);
-        Symbol(dc,16,514,36,17,dim);Text(dc,gpu,541,32,143,24,14,soft,true);
-        Symbol(dc,17,514,57,17,dim);Text(dc,ram+L(" ГБ ОЗУ"," GB RAM"),541,53,143,24,14,soft,true);
+        for(int i=0;i<3;i++){dc.PushOpacity(.33+i*.33);dc.DrawLine(new Pen(accent,5),new Point(18+i*9,42),new Point(26+i*9,21));dc.Pop();}
+        Text(dc,L("Настройки","Settings"),59,0,145,64,20,white,true);
+        Box(dc,PresetLeft,12,PresetWidth,40,Modified?tint:Paint("#FFFFFF",.06),10);
+        Symbol(dc,1,222,24,16,accent);
+        string name=selected==""?(sharedProfiles?L("По умолчанию","Default"):L("Без пресета","No preset")):selected;
+        Text(dc,name,248,12,Modified?124:160,40,14,dialog!=0?accent:white,true);
+        if(Modified)Text(dc,"• "+changes.Count,373,12,40,40,13,accent,true,TextAlignment.Right);
+        Symbol(dc,19,420,24,16,soft);
         DrawSearch(dc);
-        dc.PushTransform(new TranslateTransform(AddedWidth,0));
-        Box(dc,700,25,92,38,Paint("#000000",.24),8,line);
-        Box(dc,english?746:704,29,42,30,accent,4);
-        Text(dc,"RU",704,29,42,30,13,english?dim:ink,true,TextAlignment.Center);
-        Text(dc,"EN",746,29,42,30,13,english?ink:dim,true,TextAlignment.Center);
-        Box(dc,812,26,36,36,Paint("#FFFFFF",.05),8,line);Symbol(dc,11,820,34,20,soft);dc.Pop();
+        Box(dc,684,12,80,40,Paint("#FFFFFF",.07),8);
+        Box(dc,english?724:687,15,37,34,Paint("#FFFFFF",.11),6);
+        Text(dc,"RU",687,15,37,34,13,english?dim:white,true,TextAlignment.Center);
+        Text(dc,"EN",724,15,37,34,13,english?white:dim,true,TextAlignment.Center);
+        Symbol(dc,11,780,22,20,soft);
     }
 }

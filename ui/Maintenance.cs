@@ -66,7 +66,7 @@ internal sealed partial class SettingsPanel {
         Text(dc,title,b.X+4,b.Y,b.Width-8,b.Height,15,!enabled?dim:primary?ink:white,true,TextAlignment.Center);
     }
     void DrawService(DrawingContext dc){
-        Text(dc,L("Обслуживание","Maintenance"),273,99,555,47,24,white,true);
+        Text(dc,L("Обслуживание","Maintenance"),236,64,555,52,20,white,true);
         string[] labels={L("Можно освободить","Space to reclaim"),L("Кэш Vodka","Vodka cache"),
             L("Шейдеры","Shaders"),L("Графические конвейеры","Graphics pipelines"),
             L("Загрузка данных и изображения","Storage and images")};
@@ -74,9 +74,9 @@ internal sealed partial class SettingsPanel {
         long[] values=s==null?null:new[]{s.Bytes,s.Shaders+s.Pipelines+s.Other,s.Shaders,s.Pipelines,s.Other};
         for(int i=0;i<5;i++){
             int y=rowY+rowH*i;
-            if(i==0)Box(dc,265,y,760,51,tint,8);else Box(dc,277,y+50,735,1,line);
-            Text(dc,labels[i],277,y,498,51,Math.Min(18,size),i==0?white:soft,i==0);
-            Text(dc,s==null?"—":SpaceText(values[i]),775,y,236,51,18,i==0?accent:white,true,TextAlignment.Right,false,"Bahnschrift");
+            if(i==0)Box(dc,226,y,578,42,tint,10);else Box(dc,236,y+41,558,1,line);
+            Text(dc,labels[i],236,y,393,42,Math.Min(18,size),i==0?white:soft,i==0);
+            Text(dc,s==null?"—":SpaceText(values[i]),630,y,164,42,15,i==0?accent:white,true,TextAlignment.Right,false,"Bahnschrift");
         }
         string note=scheduled!=null?L("Очистка запланирована после выхода из игры.","Cleanup scheduled after the game exits."):
             scanning?L("Проверяем файлы кэша…","Checking cache files…"):
@@ -85,7 +85,7 @@ internal sealed partial class SettingsPanel {
             s.Errors>0?L("Проверены только доступные файлы.","Only accessible files were checked."):
             s.Count==0?L("Устаревших шейдеров VSH1 и VSH2 нет.","No legacy VSH1 or VSH2 shaders found."):
             L("Устаревшие шейдеры VSH1 и VSH2 уже входят в общий объём.","The total includes obsolete VSH1 and VSH2 shaders.");
-        Text(dc,note,277,416,725,51,15,dim);
+        Text(dc,note,236,416,558,51,14,dim,false,TextAlignment.Left,true);
         ServiceButton(dc,scanButton,L("Проверить кэш","Scan cache"),false,serviceFocus==0,!scanning&&scheduled==null);
         ServiceButton(dc,cleanButton,scheduled==null?L("Очистить после выхода…","Clean up after exit…"):L("Отменить очистку","Cancel cleanup"),
             true,serviceFocus==1,s!=null&&s.Count>0);

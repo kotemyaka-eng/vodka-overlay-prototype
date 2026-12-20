@@ -27,11 +27,11 @@ class PerfCheck {
         Check(p.Receive("F9\t2\t100"+sample));
         Check(p.Bounds(0,0,2560,1440)==new Rect(1019,1412,522,26));
         Check(p.Receive("F9\t3\t100"+sample+"\tlimit=gpu/97/res\tgraph=37384f4050604550654445f0404150606550444550504453616766605055545d524941434548403f5056484343393141393f54434565664144a355484740\t0.1% low=19 fps   52.6 ms\tlongest=16 fps   62.4 ms\tGPU=97%  41 MB/frame\tCPU=25%  PC 36%\tVRAM=used 12.8  target 13.4 GB\tDXGI budget=15.0 GB\tRAM=27.4 GB"));
-        Check(p.Bounds(0,0,2560,1440)==new Rect(2190,12,358,574));
-        Check(p.Bounds(-1080,-417,1080,1920)==new Rect(-370,-405,358,574));
+        Check(p.Bounds(0,0,2560,1440)==new Rect(2138,12,410,308));
+        Check(p.Bounds(-1080,-417,1080,1920)==new Rect(-422,-405,410,308));
         Render(p,"full");
         string trace=new string('4',80)+"ff"+new string('5',80);
-        Check(p.Receive("F9\t3\t100"+sample+"\tgraph="+trace+"\tlimit=cpu/68/0/1")&&p.Height==574);
+        Check(p.Receive("F9\t3\t100"+sample+"\tgraph="+trace+"\tlimit=cpu/68/0/1")&&p.Height==308);
         Render(p,"graph81");
         Check(Advisor.Read("gpu/97/res",false).Title=="Видеокарта");
         Check(Advisor.Read("cpu/68/1",true).Title=="CPU");
@@ -45,7 +45,7 @@ class PerfCheck {
         Render(p,"notice23-top");
         Check(p.Receive("F9\t2\t100"+sample+"\tbuild=40/88\tnotice=shaders/48")&&p.Height==155);
         Render(p,"notice23-bottom");
-        Check(p.Receive("F9\t3\t100"+sample+"\tlimit=cpu/68/1\tnotice=bar:cap/60")&&p.Height==574);
+        Check(p.Receive("F9\t3\t100"+sample+"\tlimit=cpu/68/1\tnotice=bar:cap/60")&&p.Height==308);
         Check(p.Receive("F9\t1\t100"+sample)&&p.Height==26);
         Console.WriteLine("OK Limiter, F11 warning, compact, full, progress and fallback conditions");
         Check(p.Receive("F9\t1\t125\tfps=132\tms=7.6\t1% low=103 fps 9.7 ms"));
@@ -64,10 +64,10 @@ class PerfCheck {
         Check(p.Receive("F9\t2\t100"+sample+progress));
         Check(p.Bounds(0,0,2560,1440)==new Rect(1019,1371,522,67));Render(p,"building-bottom");
         Check(p.Receive("F9\t3\t100"+sample+progress));
-        Check(p.Bounds(0,0,2560,1440)==new Rect(2190,12,358,617));Render(p,"building-full");
-        Check(p.Receive("F9\t3\t100"+sample+progress+"\tpressure=commit/2")&&p.Height==637);
+        Check(p.Bounds(0,0,2560,1440)==new Rect(2138,12,410,351));Render(p,"building-full");
+        Check(p.Receive("F9\t3\t100"+sample+progress+"\tpressure=commit/2")&&p.Height==371);
         Render(p,"building-warning");
-        Check(p.Receive("F9\t3\t100"+sample)&&p.Height==574);
+        Check(p.Receive("F9\t3\t100"+sample)&&p.Height==308);
         Check(!p.Receive("F9\t0\t100\tbuild=2/1"));
         string checking="\tbuild=3/7\tphase=Checking shader cache...\tmeter=0";
         string loading="\tbuild=87041/117623\tphase=Loading shaders from cache...\tmeter=1";
@@ -80,7 +80,7 @@ class PerfCheck {
         Render(p,"cache25");
         for(int mode=0;mode<=3;mode++){
             string start="F9\t"+mode+"\t100"+(mode==0?"":sample);
-            int baseHeight=mode==0?0:mode==3?580:30;
+            int baseHeight=mode==0?0:mode==3?314:30;
             Check(p.Receive(start+loading+detail)&&p.ShowMeter&&p.Height==baseHeight+57);
             Check(p.Phase=="Загрузка из кэша"&&p.PhaseDetail=="Компиляция недостающих шейдеров");
             Render(p,"phase25-"+mode);

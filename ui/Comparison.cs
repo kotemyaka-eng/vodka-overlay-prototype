@@ -15,7 +15,7 @@ internal sealed partial class SettingsPanel {
     string stamp="",compared="";
     int focusDiff=-1,offsetDiff;
     bool Modified {get{return !sharedProfiles&&changes.Count>0 && selected!="" && selected==compared;}}
-    int VisibleDiff {get{return Math.Min(height<700?6:8,changes.Count);}}
+    int VisibleDiff {get{return Math.Min(height<600?5:6,changes.Count);}}
     int DiffBottom {get{return 170+VisibleDiff*50;}}
     bool Marked(Setting item){
         return Modified && changes.Any(d=>d.row==item.Id||d.row==item.Key);
@@ -71,7 +71,7 @@ internal sealed partial class SettingsPanel {
     }
     void CompareClick(Point p,bool right){
         int n=changes.Count,baseY=DiffBottom;
-        if(right||!new Rect(PresetLeft,80,622,baseY+42).Contains(p)){CloseComparison();return;}
+        if(right||!new Rect(254,80,622,baseY+42).Contains(p)){CloseComparison();return;}
         focusDiff=-1;
         if(new Rect(714,91,142,40).Contains(p))PickDifference(n+3);
         else if(p.X>=274&&p.X<=856&&p.Y>=170&&p.Y<baseY)PickDifference(offsetDiff+(int)(p.Y-170)/50);
@@ -99,7 +99,7 @@ internal sealed partial class SettingsPanel {
     }
     void DrawComparison(DrawingContext dc){
         int yb=DiffBottom,n=changes.Count,num=changes.Count(d=>d.picked);
-        Box(dc,PresetLeft,80,622,yb+42,ink,12,line);
+        Box(dc,254,80,622,yb+42,ink,12,line);
         Text(dc,L("Отличия от «","Changes from “")+compared+L("» · ","” · ")+n,274,92,435,38,20,white,true);
         Text(dc,L("Мои пресеты  ›","My presets  ›"),714,91,135,40,14,accent,true,TextAlignment.Right);
         if(focusDiff==n+3)Box(dc,714,93,142,36,null,6,accent);

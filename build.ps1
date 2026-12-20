@@ -16,7 +16,7 @@ Get-ChildItem -LiteralPath baseline -Force | Where-Object {$_.Name -ne '.git'} |
 Invoke-BuildTool git @('-C','build','apply','--no-index','--whitespace=nowarn',"$PSScriptRoot/runner.patch","$PSScriptRoot/launcher.patch")
 Copy-Item -LiteralPath profile.ini -Destination build
 $version=& ./version.ps1
-if($version -ne '0.8.1'){throw 'This release supports VODKA 0.8.1 only'}
+if($version -ne '0.8.1.1'){throw 'This release supports VODKA 0.8.1 only'}
 $flags="--remap-path-prefix=$env:USERPROFILE=/builder" + [char]31 + "--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder" + [char]31 + '-C' + [char]31 + 'link-arg=/PDBALTPATH:%_PDB%'
 $env:VODKA_SOURCE_COMMIT='da4549a766325faecbd58d7c0b830b1614d2b44b'
 $env:VODKA_BUILD_ID='da4549a76632-'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')

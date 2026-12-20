@@ -10,7 +10,7 @@ internal sealed partial class SettingsPanel {
     bool searchFocus,selectQuery;
     internal string query="";
     bool Searching {get{return page==Results;}}
-    static readonly Rect searchBox=new Rect(688,22,178,44);
+    static readonly Rect searchBox=new Rect(472,12,200,40);
     static bool SearchAt(Point p){return searchBox.Contains(p);}
 
     void FocusSearch(bool replace){
@@ -144,42 +144,39 @@ internal sealed partial class SettingsPanel {
     }
     void DrawSearch(DrawingContext dc){
         bool active=searchFocus||Searching;
-        Box(dc,688,22,178,44,active?tint:Paint("#FFFFFF",.05),8,active?accent:line);
+        Box(dc,472,12,200,40,active?tint:Paint("#FFFFFF",.05),8,active?accent:line);
         var pen=new Pen(active?accent:dim,1.8);
-        dc.DrawEllipse(null,pen,new Point(708,43),6.5,6.5);
-        dc.DrawLine(pen,new Point(713,48),new Point(718,53));
+        dc.DrawEllipse(null,pen,new Point(490,31),6.5,6.5);
+        dc.DrawLine(pen,new Point(495,36),new Point(500,41));
         if(!Searching&&!searchFocus){
-            Text(dc,L("Поиск","Search"),727,22,64,44,16,dim);
-            Box(dc,792,32,63,24,Paint("#FFFFFF",.06),4,line);
-            Text(dc,"Ctrl + F",792,32,63,24,12,soft,true,TextAlignment.Center);return;
+            Text(dc,L("Поиск","Search"),507,12,85,40,14,dim);
+            Box(dc,606,22,56,20,Paint("#FFFFFF",.06),4,line);
+            Text(dc,"Ctrl+F",606,22,56,20,12,soft,true,TextAlignment.Center);return;
         }
         var text=query;
-        while(text.Length>1&&ChoiceBar.Measure(text,16)>101)text=text.Substring(1);
+        while(text.Length>1&&ChoiceBar.Measure(text,16)>128)text=text.Substring(1);
         double width=ChoiceBar.Measure(text,16);
-        if(selectQuery)Box(dc,725,32,width+4,24,edge,3);
-        Text(dc,text,727,22,108,44,16,white,true);
-        if(searchFocus&&!selectQuery)Box(dc,728+width,34,1,20,accent);
-        if(Searching)Symbol(dc,11,840,35,18,soft);
+        if(selectQuery)Box(dc,505,20,width+4,24,edge,3);
+        Text(dc,text,507,12,132,40,16,white,true);
+        if(searchFocus&&!selectQuery)Box(dc,508+width,22,1,20,accent);
+        if(Searching)Symbol(dc,11,648,23,18,soft);
     }
     void DrawResultsTitle(DrawingContext dc){
-        Text(dc,L("Результаты поиска","Search results"),273,99,500,47,24,white,true);
-        Text(dc,L("Найдено  ","Results  ")+List.Count,819,99,190,47,14,dim,false,TextAlignment.Right);
+        Text(dc,L("Результаты поиска","Search results"),236,64,390,52,20,white,true);
+        Text(dc,L("Найдено  ","Results  ")+List.Count,612,64,182,52,13,dim,false,TextAlignment.Right);
         if(List.Count!=0)return;
-        Text(dc,L("Ничего не найдено","No matches"),270,298,750,44,20,white,true,TextAlignment.Center);
-        Text(dc,L("Попробуй «бег», Shift или DLSS","Try sprint, Shift or DLSS"),270,342,750,34,16,dim,false,TextAlignment.Center);
+        Text(dc,L("Ничего не найдено","No matches"),226,298,578,44,20,white,true,TextAlignment.Center);
+        Text(dc,L("Попробуй «бег», Shift или DLSS","Try sprint, Shift or DLSS"),226,342,578,34,16,dim,false,TextAlignment.Center);
     }
     void DrawResultName(DrawingContext dc,Setting r,double y,bool focus){
-        int width=r.Kind=="choice"?Options(r).Left-289:410;
-        int font=Math.Min(18,size);
-        while(font>14&&ChoiceBar.Measure(r.Title,font)>width)font--;
-        var text=new FormattedText(r.Title,Culture,FlowDirection.LeftToRight,
-            new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,focus?FontWeights.SemiBold:FontWeights.Normal,FontStretches.Normal),font,focus?white:soft,1.0);
+        int width=LabelWidth(r),font=LabelSize(r);
+        var text=new FormattedText(r.Title,Culture,FlowDirection.LeftToRight,focus?heavy:regular,font,focus?white:soft,1.0);
         text.MaxTextWidth=width;text.MaxLineCount=1;text.Trimming=TextTrimming.CharacterEllipsis;
         string part=Norm(query);
         int start=Norm(r.Title).IndexOf(part,StringComparison.Ordinal);
         if(start>=0&&part.Length>0&&start+part.Length<=r.Title.Length)text.SetForegroundBrush(accent,start,part.Length);
-        dc.DrawText(text,new Point(277,y+11));
-        Symbol(dc,r.Page,277,y+40,14,dim);
-        Text(dc,r.Page==Service?L("Обслуживание","Maintenance"):L(nav[r.Page],enNav[r.Page]),297,y+35,width-20,24,13,dim);
+        dc.DrawText(text,new Point(236,y+5));
+        Symbol(dc,r.Page,236,y+32,14,dim);
+        Text(dc,r.Page==Service?L("Обслуживание","Maintenance"):L(nav[r.Page],enNav[r.Page]),256,y+27,width-20,24,13,dim);
     }
 }

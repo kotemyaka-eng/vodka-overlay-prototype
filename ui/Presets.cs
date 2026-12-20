@@ -14,8 +14,8 @@ internal sealed partial class SettingsPanel {
     int pos,first;
     int count {get{return Math.Max(1,Math.Min(5,names.Length));}}
     int buttonsY {get{return dialog==1?215+count*42:229;}}
-    const int PresetLeft=254,PresetWidth=220;
-    internal static bool InHeader(Point p){return p.X>=PresetLeft&&p.X<PresetLeft+PresetWidth&&p.Y>=16&&p.Y<72;}
+    const int PresetLeft=210,PresetWidth=238;
+    internal static bool InHeader(Point p){return p.X>=PresetLeft&&p.X<PresetLeft+PresetWidth&&p.Y>=12&&p.Y<52;}
     internal void OpenPresets(bool showList=false){
         BlurSearch();if(dialog==2)Send("NAMING 0");
         if(!showList&&Modified){OpenComparison();return;}
@@ -66,10 +66,10 @@ internal sealed partial class SettingsPanel {
     }
     internal void PresetClick(Point p,bool right){
         if(busy)return;
-        if(dialog==6){CompareClick(p,right);return;}
+        if(dialog==6){p.X+=79;p.Y+=16;CompareClick(p,right);return;}
         if(InHeader(p)){BackPreset();return;}
         p.X-=PresetLeft-246;
-        p.Y-=7;
+        p.Y+=9;
         if(right||p.X<246||p.X>626||p.Y<73||p.Y>buttonsY+58){BackPreset();return;}
         if(p.Y>=buttonsY&&p.Y<=buttonsY+42&&p.X>=262&&p.X<=610){
             bool left=p.X<436;
@@ -109,9 +109,9 @@ internal sealed partial class SettingsPanel {
     }
     void DrawPresets(DrawingContext dc){
         if(dialog==0)return;
-        Box(dc,0,87,PanelWidth,height-87,Paint("#000000",.36));
-        if(dialog==6){DrawComparison(dc);return;}
-        dc.PushTransform(new TranslateTransform(PresetLeft-246,7));
+        Box(dc,0,64,PanelWidth,height-64,Paint("#000000",.36));
+        if(dialog==6){dc.PushTransform(new TranslateTransform(-79,-16));DrawComparison(dc);dc.Pop();return;}
+        dc.PushTransform(new TranslateTransform(PresetLeft-246,-9));
         Box(dc,246,73,380,buttonsY+58-73,ink,12,line);
         string title=dialog==1?(sharedProfiles?L("Общие профили","Shared profiles"):L("Мои пресеты","My presets")):dialog==2?L("Новый пресет","New preset"):
             (dialog==3?L("Обновить «","Update “"):dialog==5?L("Удалить пресет «","Delete preset “"):L("Применить «","Apply “"))+target+L("»?","”?");

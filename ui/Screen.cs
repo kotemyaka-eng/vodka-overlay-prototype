@@ -22,8 +22,8 @@ internal sealed partial class SettingsPanel {
             L("Авто выбирает доступный генератор. Переход на XeSS и обратно требует перезапуска.","Auto picks an available generator. Switching to or from XeSS requires a restart.");
     }
     void DrawGenerationHelp(DrawingContext dc,Setting r){
-        Text(dc,GenerationLine(),303,592,538+AddedWidth,27,16,accent,true);
-        Text(dc,GenerationTip(r),303,619,538+AddedWidth,57,15,soft,false,TextAlignment.Left,true);
+        Text(dc,GenerationLine(),266,540,528,24,14,accent,true);
+        Text(dc,GenerationTip(r),266,564,528,44,13,soft,false,TextAlignment.Left,true);
     }
     string usage="-/-",diagnosis="measure";
     internal bool HdrLocked(Setting r){
@@ -44,8 +44,8 @@ internal sealed partial class SettingsPanel {
         }
     }
     void DrawBudget(DrawingContext dc,int y,bool focus){
-        if(focus)Box(dc,265,y,581+AddedWidth,50,tint,6,edge);
-        else Box(dc,277,y+50,559+AddedWidth,1,line);
+        if(focus)Box(dc,226,y,578,42,Paint("#FFFFFF",.065),10);
+        else Box(dc,236,y+41,558,1,line);
         var a=Advisor.Read(diagnosis,english);
         string[] pair=usage.Split('/');
         double used=0,total=0;
@@ -54,11 +54,11 @@ internal sealed partial class SettingsPanel {
             &&total>0&&used>=0&&!Double.IsInfinity(total)&&!Double.IsInfinity(used);
         string amount=valid?english?usage.Replace("/"," of ")+" GB":usage.Replace('.',',').Replace("/"," из ")+" ГБ":"—";
         Brush color=a.Pressure?Paint("#FF9075",1):accent;
-        Text(dc,L("Видеопамять","Video memory"),277,y+2,470,23,16,white,true);
+        Text(dc,L("Видеопамять","Video memory"),236,y,353,20,15,white,true);
         var hint=a.Title+" · "+a.Tip;
-        Text(dc,hint,277,y+25,480,22,13,soft);
-        Text(dc,amount,770,y+1,240,26,16,white,true,TextAlignment.Right,false,"Bahnschrift");
-        Box(dc,770,y+34,240,5,line,3);
-        if(valid&&used>0)Box(dc,770,y+34,240*Math.Min(1,used/total),5,color,3);
+        Text(dc,hint,236,y+20,353,20,12,soft);
+        Text(dc,amount,594,y,200,22,14,white,true,TextAlignment.Right,false,"Bahnschrift");
+        Box(dc,594,y+28,200,5,line,3);
+        if(valid&&used>0)Box(dc,594,y+28,200*Math.Min(1,used/total),5,color,3);
     }
 }

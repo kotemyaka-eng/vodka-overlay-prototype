@@ -18,14 +18,14 @@ img{position:absolute;z-index:1}
 footer{padding-top:16px;border-top:1px solid rgb(255 255 255/.2)}
 </style>
 <header><h1>F9 & F10　/　Screen coverage</h1><span>2560 × 1440　 ·　 100% in each menu　 ·　 Rendered test data</span></header>
-<section><article><h2>VODKA 0.8.1</h2></article><article><h2>Vodka Patch <b>0.8.1</b></h2></article></section>
+<section><article><h2>VODKA 0.8.1</h2></article><article><h2>Vodka Patch <b>0.8.1.1</b></h2></article></section>
 <div id="rows"></div>
 <footer>All views use the same screen scale. The rectangles measure panel bounds, including translucent areas. <span>Windows / 1440p</span></footer>
 <script>
 const data=[
 [['native-f10-fg',432,216,'F10 · Centered'],['match81',12,12,'F10 · Movable']],
 [['native-f9-compact',22,22,'F9 · Compact with graph'],['mini',1019,2,'F9 · Compact strip']],
-[['native-f9-full',22,22,'F9 · Detailed'],['full',2190,12,'F9 · Detailed']]];
+[['native-f9-full',22,22,'F9 · Detailed'],['full',2138,12,'F9 · Detailed']]];
 for(let pair of data){
  const row=document.createElement('section');document.querySelector('#rows').append(row);
  for(let [name,x,y,title] of pair){

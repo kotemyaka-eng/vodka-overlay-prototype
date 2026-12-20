@@ -9,9 +9,59 @@ internal class PatchCheck {
         if(!result)throw new Exception(name);
         Console.WriteLine("OK "+name);checks++;
     }
+    // Exercise an upgrade with stock 0.8.1 sources and an existing synced profile.
+    static int CheckUpgrade(string home){
+        string data=Path.Combine(home,"outside"),standalone=Path.Combine(home,"standalone");
+        string src=Path.Combine(home,"vodka"),bundle=Path.Combine(home,"resources");
+        var american=new Patch(src,data,Console.WriteLine);
+        var official=new Patch(standalone,data,Console.WriteLine,true);
+        Patch.Unpack(bundle);
+        string previous=Path.Combine(home,"old-menu.exe");
+        string menu=Patch.Hash(Path.Combine(bundle,"VodkaMenu.exe"));
+        Check(Patch.Hash(previous)=="618E59EBDA2B1472E9F6E6212151A7F97ECFEDF8C357D017DB71967E5118CA2F","verified old menu");
+        Check(american.Compatible(bundle,Patch.Revision),"Americas source fingerprint");
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(Path.Combine(data,"presets"));
+        string profile=Path.Combine(data,"presets","p-test.vpc");
+        string shared=Path.Combine(data,"bindings.ini");
+        string config=Path.Combine(home,"launcher-config.json");
+        File.WriteAllText(profile,"VPC1 Test\nframe_generation=3\n");
+        File.WriteAllText(shared,"MoveUp = W\nPrompts = xbox\n");
+        File.WriteAllText(Path.Combine(data,"sync-v1.enabled"),"");
+        File.WriteAllText(Path.Combine(data,"ui.ini"),"25,3,2,0,1,1,0");
+        string m=Path.Combine(standalone,"VodkaMenu.exe"),a=Path.Combine(american.Release,"VodkaMenu.exe");
+        foreach(string target in new[]{standalone,american.Release}){
+            Patch.Copy(Path.Combine(bundle,"vodka.exe"),Path.Combine(target,"vodka.exe"));
+            Patch.Copy(previous,Path.Combine(target,"VodkaMenu.exe"));
+        }
+        Patch.Copy(Path.Combine(bundle,"VodkaLauncher.exe"),Path.Combine(standalone,"vodka-launcher.exe"));
+        File.WriteAllText(config,new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new {
+            paths=new {larpExe=Path.Combine(standalone,"vodka.exe"),bindings=shared},activeProfile="Test",
+            profiles=new {Test=new {settings=new {frame_generation=3}}}
+        }));
+        var keep=Directory.GetFiles(data,"*",SearchOption.AllDirectories).Concat(new[]{config,Path.Combine(standalone,"vodka.exe"),Path.Combine(standalone,"vodka-launcher.exe"),Path.Combine(american.Release,"vodka.exe")}).ToDictionary(p=>p,Patch.Hash);
+        Check(Patch.MatchesRelease(standalone,true)&&Patch.MatchesRelease(src,false),"both patched targets recognized");
+        bool locked=false;
+        using(var held=File.Open(a,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            try{Patch.ApplyAll(official,american,config);}catch(IOException){locked=true;}
+        }
+        Check(locked&&Patch.Hash(m)==Patch.Hash(previous)&&Patch.Hash(a)==Patch.Hash(previous),"locked menu cannot cause partial upgrade");
+        Patch.ApplyAll(official,null,config);
+        Check(Patch.Hash(m)==menu&&Patch.Hash(a)==Patch.Hash(previous),"standalone only");
+        american.Apply();
+        Check(Patch.Hash(a)==menu,"Americas only");
+        Patch.Copy(previous,a);Patch.Copy(previous,m);
+        Patch.ApplyAll(official,american,config);
+        Check(Patch.Hash(m)==menu&&Patch.Hash(a)==menu,"both launchers updated");
+        Check(Patch.ApplyAll(official,american,config).Contains("уже"),"repeat is idempotent");
+        Check(keep.All(kv=>Patch.Hash(kv.Key)==kv.Value),"settings, keyboard, profiles, launcher and runners unchanged");
+        Check(!Directory.Exists(Path.Combine(data,"backups"))&&!Directory.EnumerateDirectories(data,"build-*").Any(),"no backups or build leftovers");
+        return 0;
+    }
     static int Main(string[] args){
         try{
             string home=Path.GetFullPath(args[0]);
+            if(args.Length==2&&args[1]=="--upgrade")return CheckUpgrade(home);
             if(args.Length>1){
                 string source=Path.GetFullPath(args[1]);
                 string demo=Path.Combine(home,"model-test"),dest=Path.Combine(demo,"dlss",Model.Name);

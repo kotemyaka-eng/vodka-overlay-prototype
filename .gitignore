@@ -5,6 +5,8 @@
 /patch/*.exe
 /ui/payload/
 /ui/*.exe
+/ui/fonts.resources
+/ui/sample/service-*/
 /ui/sample/*.png
 /ui/sample/*.ini
 /ui/sample/*.position
