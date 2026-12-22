@@ -31,7 +31,21 @@ internal sealed partial class SettingsPanel {
         var hdr=pages[0].FirstOrDefault(t=>t.Key=="hdr");
         return hdr==null||!IsOn(hdr);
     }
+    void OrderRows(int section, params string[] keys){
+        var rows=pages[section];
+        var first=keys.Select(k=>rows.FirstOrDefault(r=>r.Key==k)).Where(r=>r!=null).ToList();
+        rows.RemoveAll(first.Contains);
+        rows.InsertRange(0,first);
+    }
     void ArrangeScreen(){
+        if(pages[0].Any(r=>r.Key=="panel_key")){
+            OrderRows(0,"resolution","display_mode","frame_rate","frame_pacing","gamma","sync_interval","desired_fps","panel_key","panel_scale");
+            OrderRows(1,"texture_detail","texture_sharpness","anisotropic_filtering","color_filter");
+            OrderRows(2,"upscaler","upscaler_mode","upscaler_sharpening","upscaler_sharpener","ray_reconstruction",
+                "neural_rendering","neural_rendering_scale","frame_generation","frame_generator","reflex");
+            OrderRows(3,"full_reflections");
+            OrderRows(5,"control0","control1","control2","control3","control4","control5","control6","control52","control53");
+        }
         var rows=pages[0];
         if(!rows.Any(r=>r.Key=="perf_alerts"))return;
         foreach(string key in new[]{"perf_alerts","pc_memory","hdr","hdr_peak_brightness","hdr_black_level","hdr_brightness","hdr_paper_white"}){

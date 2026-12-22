@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory(dir=root) as scratch:
 shutil.copyfile(root.parent/'ui/payload/VodkaMenu.exe',payload/'VodkaMenu.exe')
 patched=[
     Path('apps/larp/src/main.rs'),
+    Path('crates/larp-core/src/policy.rs'),
     Path('crates/larp-game/src/prompts.rs'),
     Path('crates/larp-game/src/prompts/hook.rs'),
     Path('crates/larp-gpu/src/host.rs'),
@@ -66,12 +67,10 @@ for notice in (root.parent/'licenses').glob('*.txt'):
     shutil.copyfile(notice,payload/notice.name)
 entries={}
 for folder in ('apps','crates','shaders','third-party','.cargo'):
-    for file in (src/folder).rglob('*'):
+    for file in (root.parent/'baseline'/folder).rglob('*'):
         if not file.is_file():continue
-        rel=file.relative_to(src)
-        if rel in extra:continue
-        baseline=root.parent/'baseline'/rel
-        entries[rel.as_posix()]=digest(baseline if baseline.is_file() else file)
+        rel=file.relative_to(root.parent/'baseline')
+        entries[rel.as_posix()]=digest(file)
 for name in ['Cargo.lock','Cargo.toml','rust-toolchain.toml']:
     entries[name]=digest(src/name)
 def source_digest(file):

@@ -71,7 +71,7 @@ internal sealed class ProgressWindow:Form {
     }
     internal ProgressWindow(){
         Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Text="Vodka Patch "+PatchVersion.File;Font=new Font("Segoe UI",10);
+        Text="Vodka Patch "+PatchVersion.Number;Font=new Font("Segoe UI",10);
         AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
         StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(550,442);
         MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedDialog;BackColor=bg;ForeColor=fg;
@@ -80,7 +80,7 @@ internal sealed class ProgressWindow:Form {
         head.Paint+=(s,e)=>{for(int j=0;j<3;j++)using(var pen=new Pen(Color.FromArgb(100+75*j,orange),5))
             e.Graphics.DrawLine(pen,24+j*8,43,32+j*8,23);};
         Caption(head,"VODKA PATCH",57,13,340,40,new Font("Bahnschrift",18,FontStyle.Bold),fg);
-        Caption(head,PatchVersion.File,454,13,92,40,new Font("Consolas",11,FontStyle.Bold),orange);
+        Caption(head,PatchVersion.Number,454,13,92,40,new Font("Consolas",11,FontStyle.Bold),orange);
         Caption(this,"Куда установить меню F9 и F10?",24,75,500,40,new Font("Segoe UI",13,FontStyle.Bold),fg);
         for(int n=0;n<2;n++){
             int i=n;

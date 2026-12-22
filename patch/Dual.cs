@@ -7,8 +7,8 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 internal sealed partial class Patch {
-    const string OfficialHash="F48D913F99A127C7F398F8F8F375A77FC6ED1D9192754C05B188052CDEFDA0A5";
-    const string LauncherHash="E19AB28E4C6035AEDC94E34177E5B3942F42FD02E014E3C7ADD87A5321C63D20";
+    const string OfficialHash="815B6AB5012F08F1CB6D917CE56204DA7303AA794B2C5EF74B22354AB74ECB87";
+    const string LauncherHash="2CFB72CBF2817D3D155545FA08D68C6260AF4DDADEDE7CB8D5EF556936D6AD8A";
     internal static bool MatchesRelease(string root,bool official){
         if(!Found(root,official))return false;
         try{

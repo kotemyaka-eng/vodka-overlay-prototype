@@ -56,7 +56,14 @@ internal sealed partial class SettingsPanel {
         {"эскейп","esc"},{"эск","esc"},{"альт","alt"},{"делит","delete"},{"бэкспейс","backspace"}
     };
     static string Aliases(Setting r){
+        if(r.Key.StartsWith("neural_rendering_"))return "dlss 5 дилсс длсс нейрорендеринг neural rendering";
         switch(r.Key){
+            case "panel_key":return "f9 фпс счетчик fps хоткей panel key";
+            case "frame_pacing":return "плавность фризы время кадра pacing";
+            case "full_reflections":return "отражения стекло вода reflections";
+            case "anisotropic_filtering":return "фильтрация 16x aniso af";
+            case "color_filter":return "цветовой фильтр цвет желтый colour filter";
+            case "control52":case "control53":return "самолет полет авиация aircraft numpad";
             case "pc_memory":return "видеопамять vram video memory";
             case "frame_generation":case "frame_generator":return "mfg fg фпс генерация кадров";
             case "upscaler":return "апскейл dlss длсс дилсс";
@@ -82,7 +89,9 @@ internal sealed partial class SettingsPanel {
             case "control32":return "гудок";
             case "control36":return "самолет тангаж вперед";
             case "control37":return "самолет тангаж назад";
-            case "control38":return "самолет шасси";
+            case "control38":case "control39":return "самолет крен roll";
+            case "control40":return "самолет огонь стрельба fire";
+            case "control41":return "самолет шасси gear";
             case "ui0":return "масштаб меню menu scale";
             case "ui1":return "размер шрифта font size";
             case "ui2":return "прозрачность фона background transparency";

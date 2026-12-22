@@ -9,7 +9,7 @@ internal class PatchCheck {
         if(!result)throw new Exception(name);
         Console.WriteLine("OK "+name);checks++;
     }
-    // Exercise an upgrade with stock 0.8.1 sources and an existing synced profile.
+    // Exercise an upgrade with stock 0.9.0 sources and an existing synced profile.
     static int CheckUpgrade(string home){
         string data=Path.Combine(home,"outside"),standalone=Path.Combine(home,"standalone");
         string src=Path.Combine(home,"vodka"),bundle=Path.Combine(home,"resources");
@@ -18,7 +18,7 @@ internal class PatchCheck {
         Patch.Unpack(bundle);
         string previous=Path.Combine(home,"old-menu.exe");
         string menu=Patch.Hash(Path.Combine(bundle,"VodkaMenu.exe"));
-        Check(Patch.Hash(previous)=="618E59EBDA2B1472E9F6E6212151A7F97ECFEDF8C357D017DB71967E5118CA2F","verified old menu");
+        Check(Patch.Hash(previous)=="3AEA49395591B1140DCE3872879AF39D8D98F7CAC158DBECE2F97DDF78457AEE","verified old menu");
         Check(american.Compatible(bundle,Patch.Revision),"Americas source fingerprint");
         Directory.CreateDirectory(data);
         Directory.CreateDirectory(Path.Combine(data,"presets"));
@@ -177,7 +177,7 @@ internal class PatchCheck {
             File.WriteAllText(metadata,"head="+Patch.Revision+"\nbuilt=old\n");
             Check(!Patch.MatchesRelease(src,false),"downloaded but unbuilt version not selected");
             File.WriteAllText(metadata,currentVersion);
-            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.8.1 build");
+            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.9.0 build");
             File.WriteAllText(stock,"incompatible");
             bool refused=false;
             try{Patch.ApplyAll(vodka,patch,settings);}catch(IOException){refused=true;}

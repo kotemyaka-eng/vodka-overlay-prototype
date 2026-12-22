@@ -13,22 +13,23 @@ internal sealed partial class SettingsPanel {
     const int MaxGroup=ChoiceRight-LabelX-34; // gap plus changed marker
     int openIndex=-1;
     internal bool Picking {get{return openIndex>=0;}}
-    internal int pickY {get{return Math.Max(68,Math.Min(height-50-Current.Values.Length*34,rowY+rowH*(1+cursor[page]-top[page])));}}
+    internal int PickHeight {get{return Math.Min(34,(height-118)/Math.Max(1,Current.Values.Length));}}
+    internal int pickY {get{return Math.Max(68,Math.Min(height-50-Current.Values.Length*PickHeight,rowY+rowH*(1+cursor[page]-top[page])));}}
     void CloseChoice(){openIndex=-1;InvalidateVisual();}
     void Pick(int delta){openIndex=(openIndex+delta+Current.Values.Length)%Current.Values.Length;InvalidateVisual();}
     void SelectChoice(Point p,bool accept){
-        int i=(int)Math.Floor((p.Y-pickY)/34);
+        int i=(int)Math.Floor((p.Y-pickY)/PickHeight);
         bool valid=p.X>=510&&p.X<794&&i>=0&&i<Current.Values.Length;
         if(!accept){if(valid&&openIndex!=i){openIndex=i;InvalidateVisual();}return;}
         CloseChoice();if(valid)SetIndex(i);
     }
     void DrawChoiceList(DrawingContext dc){
         if(!Picking||Current==null)return;
-        Box(dc,510,pickY-4,284,Current.Values.Length*34+8,ink,12,line);
+        Box(dc,510,pickY-4,284,Current.Values.Length*PickHeight+8,ink,12,line);
         for(int i=0;i<Current.Values.Length;i++){
-            int y=pickY+34*i;
-            if(openIndex==i)Box(dc,516,y,272,33,tint,10);
-            Text(dc,Current.Values[i],526,y,254,34,14,Current.At==i?accent:white,true);
+            int y=pickY+PickHeight*i;
+            if(openIndex==i)Box(dc,516,y,272,PickHeight-1,tint,10);
+            Text(dc,Current.Values[i],526,y,254,PickHeight,14,Current.At==i?accent:white,true);
         }
     }
     Setting hoverRow;

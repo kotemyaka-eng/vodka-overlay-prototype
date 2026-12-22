@@ -19,7 +19,7 @@ using System.Windows.Forms;
 [assembly:AssemblyDescription("Счётчик F9, эксклюзивный режим и меню F10 на русском и английском, подсказки кнопок и профиль клавиатуры Vodka")]
 
 internal sealed partial class Patch {
-    internal const string Revision="da4549a766325faecbd58d7c0b830b1614d2b44b";
+    internal const string Revision="e71f45ab581e2a6e4562e3dd4413ee72a29add5b";
     internal static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     internal static readonly string Profile=Path.Combine(Local,"VodkaPC");
     internal static readonly string DefaultRoot=Path.Combine(Local,"AmericasLauncher","sources","vodka");

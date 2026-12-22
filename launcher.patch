@@ -1,8 +1,8 @@
 diff --git a/launcher/src-tauri/src/main.rs b/launcher/src-tauri/src/main.rs
-index dc2e0c4..a20a3c5 100644
+index ca1d272..c9f3c9a 100644
 --- a/launcher/src-tauri/src/main.rs
 +++ b/launcher/src-tauri/src/main.rs
-@@ -13,6 +13,8 @@ mod pcsetup;
+@@ -14,6 +14,8 @@ mod pcsetup;
  mod platform;
  mod process;
  mod profiles;
@@ -11,7 +11,7 @@ index dc2e0c4..a20a3c5 100644
  mod quick_play;
  mod runtimes;
  mod save_import;
-@@ -157,10 +159,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
+@@ -160,10 +162,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
      };
      let config_path = state.base.join("launcher-config.json");
      let first_run = first_run::no_config(&config_path);
@@ -27,7 +27,7 @@ index dc2e0c4..a20a3c5 100644
      Ok(Bootstrap {
          platform: platform::capabilities(&state.base, &config),
          first_run: first_run && notice.is_none(),
-@@ -356,7 +362,13 @@ fn save_config(
+@@ -359,7 +365,13 @@ fn save_config(
      config: Config,
  ) -> Reply<()> {
      let _lock = settings_write(&state.settings_io)?;
@@ -41,7 +41,7 @@ index dc2e0c4..a20a3c5 100644
      memory.set_enabled(config.remember_window_state);
      window_state::sync_windows_chrome(&app, &config.theme);
      Ok(())
-@@ -373,9 +385,19 @@ fn edit_profile(
+@@ -376,9 +388,19 @@ fn edit_profile(
          return Err("profile-busy".into());
      }
      reply(platform::ready(&state.base))?;
@@ -61,7 +61,7 @@ index dc2e0c4..a20a3c5 100644
  #[tauri::command]
  fn export_profile(state: State<'_, Launcher>, config: Config, path: PathBuf) -> Reply<()> {
      let _settings = settings_write(&state.settings_io)?;
-@@ -397,7 +419,11 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
+@@ -400,7 +422,11 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
  #[tauri::command]
  fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
      let _lock = settings_write(&state.settings_io)?;
@@ -74,7 +74,7 @@ index dc2e0c4..a20a3c5 100644
  }
  
  #[tauri::command]
-@@ -422,10 +448,17 @@ fn save_bindings(
+@@ -425,10 +451,17 @@ fn save_bindings(
      bindings: bindings::Bindings,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -94,7 +94,7 @@ index dc2e0c4..a20a3c5 100644
  }
  
  #[tauri::command]
-@@ -437,10 +470,17 @@ fn reset_bindings(
+@@ -440,10 +473,17 @@ fn reset_bindings(
      expected: bindings::Source,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -114,7 +114,7 @@ index dc2e0c4..a20a3c5 100644
  }
  
  #[tauri::command]
-@@ -489,6 +529,9 @@ fn guarded_start(
+@@ -492,6 +532,9 @@ fn guarded_start(
          Some(config) => config,
          None => reply(Config::load(&state.base))?,
      };
@@ -124,7 +124,7 @@ index dc2e0c4..a20a3c5 100644
      start(config)
  }
  
-@@ -1007,6 +1050,7 @@ fn main() {
+@@ -1017,6 +1060,7 @@ fn main() {
              shortcut::create_desktop_shortcut,
              shortcut::remove_desktop_shortcut,
              edit_profile,
@@ -134,10 +134,10 @@ index dc2e0c4..a20a3c5 100644
              load_vram_observed,
 diff --git a/launcher/src-tauri/src/overlay_profiles.rs b/launcher/src-tauri/src/overlay_profiles.rs
 new file mode 100644
-index 0000000..caafe46
+index 0000000..e8693b1
 --- /dev/null
 +++ b/launcher/src-tauri/src/overlay_profiles.rs
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,742 @@
 +//! Optional F10 companion. The launcher owns JSON and the runner owns its own
 +//! VPC changes. A request is published after VPC + INI + selected.txt commit.
 +//! Serialise launcher-side writes using Launcher::settings_io.
@@ -653,6 +653,46 @@ index 0000000..caafe46
 +        Vpc::parse(&fs::read_to_string(path).unwrap()).unwrap()
 +    }
 +    #[test]
++    fn shared_profiles_round_trip_new_v090_settings() {
++        let folder = tempfile::tempdir().unwrap();
++        let root = folder.path();
++        let (bridge, mut config) = setup(root);
++        let original = bridge.path("Натив").unwrap();
++        let mut edits = Values::new();
++        for key in [
++            "frame_pacing",
++            "texture_sharpness",
++            "anisotropic_filtering",
++            "full_reflections",
++            "color_filter",
++            "panel_key",
++            "neural_rendering_passes",
++            "neural_rendering_style",
++            "neural_rendering_strength",
++            "neural_rendering_detail",
++            "neural_rendering_local_tone",
++            "neural_rendering_skin_detail",
++            "neural_rendering_auto_mask",
++            "neural_rendering_preset",
++        ] {
++            let def = settings::SETTINGS.iter().find(|def| def.key == key).unwrap();
++            edits.insert(key.into(), def.choices.last().unwrap().text.into());
++        }
++        bridge.bootstrap(root, &mut config).unwrap();
++        let active = settings::save(&config.paths.data_dir, &edits).unwrap();
++        bridge.save_active(&config, &active).unwrap();
++        assert_eq!(lookup(&original).values, edits);
++        let (config, _) = bridge.edit(root, config, Action::Create("Copy".into())).unwrap();
++        let reset = edits.keys().map(|key| (key.clone(), settings::DEFAULT.into())).collect();
++        let blank = settings::save(&config.paths.data_dir, &reset).unwrap();
++        bridge.save_active(&config, &blank).unwrap();
++        assert!(lookup(&bridge.path("Copy").unwrap()).values.is_empty());
++        let (_, restored) = bridge.edit(root, config, Action::Select("Натив".into())).unwrap();
++        assert_eq!(restored, edits);
++        assert_eq!(lookup(&original).values, edits);
++    }
++
++    #[test]
 +    fn imports_latest_f10_selection_and_preserves_local_choices() {
 +        let folder = tempfile::tempdir().unwrap();
 +        let base = folder.path();
@@ -840,11 +880,38 @@ index 0000000..caafe46
 +        .unwrap();
 +    }
 +}
+diff --git a/launcher/src-tauri/src/platform/windows/paths.rs b/launcher/src-tauri/src/platform/windows/paths.rs
+index 6aba62a..498e176 100644
+--- a/launcher/src-tauri/src/platform/windows/paths.rs
++++ b/launcher/src-tauri/src/platform/windows/paths.rs
+@@ -133,10 +133,18 @@ pub(crate) fn base_dir(
+ }
+ 
+ pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
+-    let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
+-    [root.join("shader-replace"), source_shaders]
+-        .into_iter()
+-        .find(|p| p.is_dir())
++    let installed = root.join("shader-replace");
++    if installed.is_dir() {
++        return Some(installed);
++    }
++    // Only development builds should probe the developer's checkout.
++    #[cfg(any(debug_assertions, test))]
++    {
++        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
++        return source.is_dir().then_some(source);
++    }
++    #[cfg(not(any(debug_assertions, test)))]
++    None
+ }
+ 
+ pub(crate) use crate::config::validate_path as check_path;
 diff --git a/launcher/src-tauri/src/process/environment.rs b/launcher/src-tauri/src/process/environment.rs
-index 742f520..1bb0d2f 100644
+index 7ce7a49..494e6c0 100644
 --- a/launcher/src-tauri/src/process/environment.rs
 +++ b/launcher/src-tauri/src/process/environment.rs
-@@ -231,6 +231,12 @@ fn build_for_adapter(
+@@ -232,6 +232,12 @@ fn build_for_adapter(
          .stdout(Stdio::piped())
          .stderr(Stdio::piped());
      child.env("LARP_LOG", "info").env("NO_COLOR", "1");
@@ -858,23 +925,24 @@ index 742f520..1bb0d2f 100644
          return Ok(child);
      }
 diff --git a/launcher/src-tauri/src/process/runner.rs b/launcher/src-tauri/src/process/runner.rs
-index 36b06eb..8feee94 100644
+index 42324e8..0afd5fd 100644
 --- a/launcher/src-tauri/src/process/runner.rs
 +++ b/launcher/src-tauri/src/process/runner.rs
-@@ -145,7 +145,10 @@ impl Runner {
+@@ -210,7 +210,11 @@ impl Runner {
          self.check_cancelled()?;
-         if kind == Kind::Play {
+         let overrides = if kind == Kind::Play {
              let changes = ctx.settings_changes(&config, changes);
--            settings::save(&config.paths.data_dir, &changes)?;
-+            let values=settings::save(&config.paths.data_dir, &changes)?;
-+            if let Some(sync)=crate::Bridge::enabled(){
-+                sync.save_active(&config,&values)?;
+-            Some(settings::save(&config.paths.data_dir, &changes)?)
++            let values = settings::save(&config.paths.data_dir, &changes)?;
++            if let Some(sync) = crate::Bridge::enabled() {
++                sync.save_active(&config, &values)?;
 +            }
-         }
-         let log = open_launcher_log(&base.join("logs"))?;
-         let mut output = Output {
++            Some(values)
+         } else {
+             None
+         };
 diff --git a/launcher/src-tauri/src/process/tests_launch.rs b/launcher/src-tauri/src/process/tests_launch.rs
-index 1fa3aed..fdf778c 100644
+index db77ab8..d0b5530 100644
 --- a/launcher/src-tauri/src/process/tests_launch.rs
 +++ b/launcher/src-tauri/src/process/tests_launch.rs
 @@ -30,7 +30,8 @@ fn playtest_migrates_legacy_launch_settings_like_gui_without_saving() {
@@ -888,10 +956,10 @@ index 1fa3aed..fdf778c 100644
          cfg.launch.rt = "off".into();
          cfg.launch.subrender_workers = workers;
 diff --git a/launcher/src-tauri/src/profiles.rs b/launcher/src-tauri/src/profiles.rs
-index f8fa086..2c5218f 100644
+index 1a680c7..2def153 100644
 --- a/launcher/src-tauri/src/profiles.rs
 +++ b/launcher/src-tauri/src/profiles.rs
-@@ -277,7 +277,7 @@ fn has_visible_name(name: &str) -> bool {
+@@ -279,7 +279,7 @@ fn has_visible_name(name: &str) -> bool {
      VISIBLE.is_match(name)
  }
  
@@ -901,10 +969,10 @@ index f8fa086..2c5218f 100644
          has_visible_name(name) && name.chars().count() <= 40 && !name.contains(char::is_control),
          "profile-name"
 diff --git a/launcher/src/main.ts b/launcher/src/main.ts
-index 933180e..ee37646 100644
+index fccecdf..74264ca 100644
 --- a/launcher/src/main.ts
 +++ b/launcher/src/main.ts
-@@ -83,11 +83,13 @@ import {
+@@ -84,11 +84,13 @@ import {
    updateSystemBadge,
    updateTopbarLiveChip,
  } from './shell'
@@ -919,7 +987,7 @@ index 933180e..ee37646 100644
    type Hardware,
    type LaunchOptions,
    type LogFilter,
-@@ -109,6 +111,48 @@ import './redesign.css'
+@@ -110,6 +112,48 @@ import './redesign.css'
  import './brand-dawn.css'
  import { showRow, stepRow } from './pages/settings/selector'
  
@@ -968,7 +1036,7 @@ index 933180e..ee37646 100644
  function wireEvents(): void {
    app.addEventListener('click', async event => {
      const target = event.target as HTMLElement
-@@ -642,7 +686,11 @@ async function detectHardware(): Promise<void> {
+@@ -646,7 +690,11 @@ async function detectHardware(): Promise<void> {
  }
  
  state.runtimeAuto = createRuntimeAuto()
@@ -982,10 +1050,10 @@ index 933180e..ee37646 100644
    else {
      // Bootstrap can fail before the config needed by mountShell exists.
 diff --git a/launcher/src/profiles.ts b/launcher/src/profiles.ts
-index 9bef2fb..ee9103c 100644
+index abdbd38..1d015ee 100644
 --- a/launcher/src/profiles.ts
 +++ b/launcher/src/profiles.ts
-@@ -8,6 +8,7 @@ import { t } from './i18n'
+@@ -9,6 +9,7 @@ import { t } from './i18n'
  import { flushPendingWrites } from './flush'
  import { el, profileEditBlocked, tx } from './render'
  import { state } from './state'
@@ -993,7 +1061,7 @@ index 9bef2fb..ee9103c 100644
  import type { Config, Values } from './types'
  import { esc } from './ui'
  import { views } from './views'
-@@ -153,6 +154,7 @@ async function editProfile(action: ProfileOperation): Promise<void> {
+@@ -159,6 +160,7 @@ async function editProfile(action: ProfileOperation): Promise<void> {
      clearTrimUndo(true)
      setNotice()
      views.renderPane()

@@ -175,9 +175,9 @@ internal sealed partial class SettingsPanel:FrameworkElement {
                 for(int p=0;p<7;p++)pages[p].Clear();
                 foreach(var row in incoming)pages[row.Page].Add(row);
                 ArrangeScreen();
-                if(Picking&&(Current==null||Current.Kind!="choice"||openIndex>=Current.Values.Length))openIndex=-1;
                 if(firstSnapshot)cursor[2]=Math.Max(0,pages[2].FindIndex(r=>r.Key=="frame_generation"));
                 Interface();waiting="";RefreshSearch(false);AdjustScroll();
+                if(Picking&&(Current==null||Current.Kind!="choice"||openIndex>=Current.Values.Length))openIndex=-1;
                 if(dialog==6){if(Modified)OpenComparison();else CloseComparison();}
                 break;
             case "INPUT":gamepad=f[2]=="1";ActionKey(int.Parse(f[1]));break;

@@ -1,4 +1,6 @@
-# Two overlay layouts at 1440p
+# Archived comparison at 1440p
+
+These measurements compare **VODKA 0.8.1 and Patch 0.8.1.1**. See the [0.9.0 gallery](README.md#new-in-090) for the current interface.
 
 ![VODKA and Vodka Patch at the same viewport scale](previews/comparison.png)
 

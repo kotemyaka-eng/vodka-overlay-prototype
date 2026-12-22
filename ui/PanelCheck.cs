@@ -17,6 +17,7 @@ class PanelCheck {
     }
     [STAThread] static void Main(){
         Require(PanelWindow.LogicalButtons(2,false)==2&&PanelWindow.LogicalButtons(4,true)==2&&PanelWindow.LogicalButtons(34,true)==36,"primary mouse button in fullscreen");
+        Check90();
         Check81();
         Check25();
         Check24();
@@ -70,6 +71,58 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(0);Require(p.height==580,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
         var restored=new SettingsPanel(file);Require(restored.height==580&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check90(){
+        string ini=Path.GetFullPath("sample/test90-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(ini){cpu="Core Ultra 7 270K Plus",gpu="GeForce RTX 5070 Ti",ram="64",vram="16"};
+        var sent=new List<string>();p.Send=sent.Add;
+        var rows=File.ReadAllLines("sample/menu90.tsv");
+        foreach(var line in rows)p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");p.Receive("SYNC\t1");p.Receive("SHOW");
+        Require(p.Current.Key=="frame_generation"&&p.Current.Id=="g24","0.9.0 selects generation by stable name");
+        int count=0;
+        foreach(bool english in new[]{false,true}){
+            p.SetMenuLanguage(english);
+            for(int j=0;j<=7;j++){
+                p.Go(j);
+                foreach(var r in p.List){
+                    if(SettingsPanel.ChoiceBar.Measure(r.Title,p.LabelSize(r))>p.LabelWidth(r))
+                        throw new Exception("New label does not fit "+r.Key+" "+r.Title);
+                    if(r.Kind=="choice"&&!SettingsPanel.Options(r).drop){
+                        var bar=SettingsPanel.Options(r);
+                        for(int k=0;k<bar.labels.Length;k++)
+                            if(SettingsPanel.ChoiceBar.Measure(bar.labels[k],bar.font)>bar.edges[k+1]-bar.edges[k]-3)
+                                throw new Exception("Value overlap "+r.Key);
+                    }
+                    count++;
+                }
+            }
+            p.Go(2);
+            Require(p.List.Count==18&&p.List[9].Key=="reflex"&&p.List.Skip(10).All(r=>r.Key.StartsWith("neural_rendering_")),"eight DLSS controls below Reflex");
+            p.Wheel(-1200);
+            Render(p,english?"sample/dlss90en.png":"sample/dlss90.png");
+            p.SetQuery("DLSS 5");
+            Require(p.List.Count(r=>r.Key.StartsWith("neural_rendering_"))==9,"find model size and eight NR controls");
+            p.ActionKey(32);
+            p.Go(1);Render(p,english?"sample/graphics90en.png":"sample/graphics90.png");
+            p.Go(5);Require(p.List[7].Key=="control52"&&p.List[8].Key=="control53","aircraft toggles near PC actions");
+            Render(p,english?"sample/flight90en.png":"sample/flight90.png");
+        }
+        p.SetMenuLanguage(false);p.Go(0);
+        Render(p,"sample/screen90.png");
+        p.SetQuery("Плавная подача кадров");
+        sent.Clear();p.ActionKey(16);Require(sent.Contains("SET g8 1"),"pacing defaults on and toggles off");
+        p.SetQuery("Стиль DLSS 5");sent.Clear();p.ActionKey(8);
+        Require(sent.Contains("SET g17 2"),"DLSS style maps to native code");
+        p.ActionKey(32);p.Go(0);
+        p.PointerDown(new Point(754,431),754,System.Windows.Input.MouseButton.Left,true);
+        Require(p.Picking&&p.Current.Key=="panel_key"&&p.pickY+20*p.PickHeight<=p.height-44,"FPS shortcut fits screen");
+        Render(p,"sample/keys90.png");
+        sent.Clear();
+        p.PointerDown(new Point(622,p.pickY+19*p.PickHeight+10),622,System.Windows.Input.MouseButton.Left,true);
+        Require(sent.Contains("SET g53 20")&&!p.Picking,"last key option selectable");
+        Require(count>=420,"0.9.0 label width RU/EN "+count);
+        if(File.Exists(ini))File.Delete(ini);
     }
     static void Check81(){
         var ini=Path.GetFullPath("sample/test81-"+Guid.NewGuid().ToString("N")+".ini");
