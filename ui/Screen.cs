@@ -39,9 +39,9 @@ internal sealed partial class SettingsPanel {
     }
     void ArrangeScreen(){
         if(pages[0].Any(r=>r.Key=="panel_key")){
-            OrderRows(0,"resolution","display_mode","frame_rate","frame_pacing","gamma","sync_interval","desired_fps","panel_key","panel_scale");
-            OrderRows(1,"texture_detail","texture_sharpness","anisotropic_filtering","color_filter");
-            OrderRows(2,"upscaler","upscaler_mode","upscaler_sharpening","upscaler_sharpener","ray_reconstruction",
+            OrderRows(0,"resolution","display_mode","frame_rate","frame_pacing","gamma","sync_interval","desired_fps","perf_overlay","panel_key","panel_scale");
+            OrderRows(1,"texture_detail","texture_sharpness","anisotropic_filtering","color_filter","depth_of_field","first_person","first_person_key");
+            OrderRows(2,"upscaler","upscaler_mode","upscaler_sharpening","upscaler_sharpener","ray_reconstruction","raw_reflections",
                 "neural_rendering","neural_rendering_scale","frame_generation","frame_generator","reflex");
             OrderRows(3,"full_reflections");
             OrderRows(5,"control0","control1","control2","control3","control4","control5","control6","control52","control53");

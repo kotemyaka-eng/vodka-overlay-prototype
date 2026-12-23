@@ -139,7 +139,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         add("Цвет акцента","colors",new[]{"Оранжевый","Голубой","Сиреневый","Коралловый","Янтарный"},"Цвет активной категории, ползунков и выбранных значений.");
         add("Анимация меню","switch",new[]{"Выкл.","Вкл."},"Плавное открытие и закрытие панели.");
         add("Описания параметров","switch",new[]{"Выкл.","Вкл."},"Пояснения к выбранному пункту под списком.");
-        add("Открыть и скрыть меню","bind",new[]{KeyInterop.KeyFromVirtualKey(hotKey).ToString()},"Выбери новую клавишу. Esc отменяет назначение. На геймпаде — LB и кнопка меню.");
+        add("Открыть и скрыть меню","bind",new[]{KeyInterop.KeyFromVirtualKey(hotKey).ToString()},"Выбери клавишу. Esc отменяет назначение. На геймпаде нажми View + Menu или LB + Menu.");
         if(english)EnglishInterface(list);
     }
     void Save(){

@@ -34,13 +34,13 @@ patched=[
     Path('crates/larp-gpu/src/pipeline/make.rs'),
     Path('crates/larp-hle/src/modules/gameinput.rs'),
     Path('crates/larp-hle/src/modules/gameinput/mnk.rs'),
-    Path('crates/larp-hle/src/native_actions.rs'),
     Path('crates/larp-hle/src/settings.rs'),
     Path('crates/larp-hle/src/settings/menu.rs'),
     Path('crates/larp-hle/src/settings/menu/change.rs'),
     Path('crates/larp-hle/src/settings/menu/controls.rs'),
     Path('crates/larp-hle/src/settings/menu/framegen.rs'),
     Path('crates/larp-hle/src/settings/menu/input.rs'),
+    Path('crates/larp-hle/src/settings/menu/tests.rs'),
 ]
 for rel in patched:
     for folder,source in (('base',root.parent/'baseline'),('modern',src)):

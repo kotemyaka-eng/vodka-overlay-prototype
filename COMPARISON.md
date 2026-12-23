@@ -1,6 +1,6 @@
 # Archived comparison at 1440p
 
-These measurements compare **VODKA 0.8.1 and Patch 0.8.1.1**. See the [0.9.0 gallery](README.md#new-in-090) for the current interface.
+These measurements compare **VODKA 0.8.1 and Patch 0.8.1.1**. See the [0.9.1 gallery](README.md#new-in-091) for the current interface.
 
 ![VODKA and Vodka Patch at the same viewport scale](previews/comparison.png)
 

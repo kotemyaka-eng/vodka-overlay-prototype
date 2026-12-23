@@ -93,7 +93,7 @@ internal sealed partial class SettingsPanel {
         string[] hint={"Drag the slider to resize the menu. The top-left corner stays in place.",
             "Adjusts label and value size.","Higher values reveal more of the game behind the menu.",
             "Color of highlights, sliders and selected controls.","Fade the menu in and out.",
-            "Show help below the selected setting.","Choose a new key. Press Esc to cancel. On a controller use LB and Menu."};
+            "Show help below the selected setting.","Choose a new key. Press Esc to cancel. On a controller use View + Menu or LB + Menu."};
         for(int i=0;i<list.Count;i++){list[i].Title=labels[i];list[i].Help=hint[i];}
         list[1].Values=Enumerable.Range(12,7).Select(i=>i+" px").ToArray();
         list[3].Values=new[]{"Orange","Blue","Purple","Coral","Amber"};

@@ -1,5 +1,5 @@
 diff --git a/launcher/src-tauri/src/main.rs b/launcher/src-tauri/src/main.rs
-index ca1d272..c9f3c9a 100644
+index ef2faef..8b437bb 100644
 --- a/launcher/src-tauri/src/main.rs
 +++ b/launcher/src-tauri/src/main.rs
 @@ -14,6 +14,8 @@ mod pcsetup;
@@ -27,7 +27,7 @@ index ca1d272..c9f3c9a 100644
      Ok(Bootstrap {
          platform: platform::capabilities(&state.base, &config),
          first_run: first_run && notice.is_none(),
-@@ -359,7 +365,13 @@ fn save_config(
+@@ -376,7 +382,13 @@ fn save_config(
      config: Config,
  ) -> Reply<()> {
      let _lock = settings_write(&state.settings_io)?;
@@ -41,7 +41,7 @@ index ca1d272..c9f3c9a 100644
      memory.set_enabled(config.remember_window_state);
      window_state::sync_windows_chrome(&app, &config.theme);
      Ok(())
-@@ -376,9 +388,19 @@ fn edit_profile(
+@@ -393,9 +405,19 @@ fn edit_profile(
          return Err("profile-busy".into());
      }
      reply(platform::ready(&state.base))?;
@@ -61,40 +61,54 @@ index ca1d272..c9f3c9a 100644
  #[tauri::command]
  fn export_profile(state: State<'_, Launcher>, config: Config, path: PathBuf) -> Reply<()> {
      let _settings = settings_write(&state.settings_io)?;
-@@ -400,7 +422,11 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
+@@ -417,7 +439,9 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
  #[tauri::command]
  fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
      let _lock = settings_write(&state.settings_io)?;
--    reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))
-+    let sync=Bridge::enabled();
-+    if let Some(sync)=&sync {reply(sync.clear_to_write())?;}
-+    let values=reply(config::data_dir(&data_dir).and_then(|dir| settings::save(&dir, &changes)))?;
-+    if let Some(sync)=sync {reply(sync.refresh(&state.base,&data_dir,&values))?;}
+-    reply(config::data_dir(&data_dir).and_then(|dir| {
++    let sync = Bridge::enabled();
++    if let Some(sync) = &sync { reply(sync.clear_to_write())?; }
++    let values = reply(config::data_dir(&data_dir).and_then(|dir| {
+         if changes.iter().any(|(k, v)| v != settings::DEFAULT && matches!(k.as_str(), "menu_key" | "panel_key" | "first_person_key"))
+             && let Some(config) = Config::read_saved(&state.base)?
+         {
+@@ -425,7 +449,11 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
+             bindings::check_assigned_keys(&path, &changes)?;
+         }
+         settings::save(&dir, &changes)
+-    }))
++    }))?;
++    if let Some(sync) = sync {
++        reply(sync.refresh_settings(&state.base, &data_dir, &values, &changes))?;
++    }
 +    Ok(values)
  }
  
  #[tauri::command]
-@@ -425,10 +451,17 @@ fn save_bindings(
+@@ -450,13 +478,20 @@ fn save_bindings(
      bindings: bindings::Bindings,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
 -    reply(bindings::write_resolved(
-+    let sync=Bridge::enabled();
-+    if let Some(sync)=&sync {reply(sync.clear_to_write())?;}
-+    let result=reply(bindings::write_resolved(
++    let sync = Bridge::enabled();
++    if let Some(sync) = &sync { reply(sync.clear_to_write())?; }
++    let result = reply(bindings::write_resolved(
          &bindings_path, &game_dir, &data_dir, &state.base, Some(&expected),
-         |path| bindings::edit(path, &expected, Some(bindings.clone())),
+         |path| {
+             bindings::check_shortcuts(path, &data_dir, &bindings)?;
+             bindings::edit(path, &expected, Some(bindings.clone()))
+         },
 -    ))
 +    ))?;
-+    if let Some(sync)=sync && !data_dir.as_os_str().is_empty() {
-+        let values=reply(settings::load(&reply(config::data_dir(&data_dir))?))?;
-+        reply(sync.refresh(&state.base,&data_dir,&values))?;
++    if let Some(sync) = sync && !data_dir.as_os_str().is_empty() {
++        let values = reply(settings::load(&reply(config::data_dir(&data_dir))?))?;
++        reply(sync.refresh(&state.base, &data_dir, &values))?;
 +    }
 +    Ok(result)
  }
  
  #[tauri::command]
-@@ -440,10 +473,17 @@ fn reset_bindings(
+@@ -468,10 +503,17 @@ fn reset_bindings(
      expected: bindings::Source,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -114,7 +128,7 @@ index ca1d272..c9f3c9a 100644
  }
  
  #[tauri::command]
-@@ -492,6 +532,9 @@ fn guarded_start(
+@@ -520,6 +562,9 @@ fn guarded_start(
          Some(config) => config,
          None => reply(Config::load(&state.base))?,
      };
@@ -124,7 +138,7 @@ index ca1d272..c9f3c9a 100644
      start(config)
  }
  
-@@ -1017,6 +1060,7 @@ fn main() {
+@@ -1060,6 +1105,7 @@ fn main() {
              shortcut::create_desktop_shortcut,
              shortcut::remove_desktop_shortcut,
              edit_profile,
@@ -134,10 +148,10 @@ index ca1d272..c9f3c9a 100644
              load_vram_observed,
 diff --git a/launcher/src-tauri/src/overlay_profiles.rs b/launcher/src-tauri/src/overlay_profiles.rs
 new file mode 100644
-index 0000000..e8693b1
+index 0000000..c47056c
 --- /dev/null
 +++ b/launcher/src-tauri/src/overlay_profiles.rs
-@@ -0,0 +1,742 @@
+@@ -0,0 +1,856 @@
 +//! Optional F10 companion. The launcher owns JSON and the runner owns its own
 +//! VPC changes. A request is published after VPC + INI + selected.txt commit.
 +//! Serialise launcher-side writes using Launcher::settings_io.
@@ -240,6 +254,23 @@ index 0000000..e8693b1
 +    extras: String,
 +    bindings: String,
 +}
++// The VPC header stores a Windows VK. Starting with 0.9.1 the body may also
++// contain an independent, portable menu_key setting such as "f2".
++fn menu_vk(values: &Values) -> Option<String> {
++    let value = values.get("menu_key")?;
++    let def = settings::SETTINGS.iter().find(|def| def.key == "menu_key")?;
++    let i = def.choice_index(value)?;
++    Some((def.choices[i].value as u8).to_string())
++}
++
++fn portable_settings(profile: &SettingsProfile) -> Values {
++    let mut values = profile.settings.clone();
++    if profile.launch.legacy_perf_overlay == Some(true) {
++        values.entry("perf_overlay".into()).or_insert_with(|| "full".into());
++    }
++    values
++}
++
 +impl Vpc {
 +    fn parse(text: &str) -> Result<Self> {
 +        let utf8 = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
@@ -255,20 +286,22 @@ index 0000000..e8693b1
 +            .and_then(|v| v.strip_prefix("menu_key="))
 +            .context("invalid-profile")?;
 +        ensure!(key.parse::<u8>().is_ok(), "invalid-profile");
++        let body = lines.clone().collect::<Vec<_>>().join("\n");
 +        let extras = lines
 +            .filter(|s| s.starts_with("LARP_") || s.starts_with("VODKA_"))
 +            .map(|s| format!("{s}\n"))
 +            .collect();
 +        Ok(Self {
 +            name: name.into(),
-+            values: settings::parse(header),
++            values: settings::parse(&body),
 +            key: key.into(),
 +            extras,
 +            bindings: bindings.to_owned(),
 +        })
 +    }
 +    fn encode(&self, name: &str, values: &Values) -> String {
-+        let mut out = format!("VPC1 {name}\nmenu_key={}\n", self.key);
++        let key = menu_vk(values).unwrap_or_else(|| self.key.clone());
++        let mut out = format!("VPC1 {name}\nmenu_key={key}\n");
 +        for def in settings::SETTINGS
 +            .iter()
 +            .filter(|d| !d.at_launch() && !d.ini_only())
@@ -420,6 +453,8 @@ index 0000000..e8693b1
 +            }
 +            if let Some(next) = known.remove(&active) {
 +                cfg.launch = next.launch.with_local_from(&cfg.launch);
++                // F10 already applied the live settings to settings.ini.
++                cfg.launch.legacy_perf_overlay = None;
 +            }
 +            cfg.active_profile = active.clone();
 +        }
@@ -427,13 +462,16 @@ index 0000000..e8693b1
 +            if name == active {
 +                continue;
 +            }
-+            known
++            let profile = known
 +                .entry(name)
 +                .or_insert_with(|| SettingsProfile {
 +                    launch: cfg.launch.portable(),
 +                    settings: Values::new(),
-+                })
-+                .settings = values;
++                });
++            profile.settings = values;
++            profile.launch.legacy_perf_overlay = None;
++            profile.store_overlay();
++            profile.store_defaults();
 +        }
 +        cfg.profiles = known;
 +        ensure!(
@@ -457,15 +495,20 @@ index 0000000..e8693b1
 +        Ok(Some((self.consume(base, current, &token)?, values)))
 +    }
 +
-+    fn active(&self, cfg: &Config, values: &Values, writes: &mut Writes) -> Result<()> {
++    fn active(&self, cfg: &Config, values: &Values, reset_key: bool, writes: &mut Writes) -> Result<()> {
 +        let name = &cfg.active_profile;
++        let mut live = self.current()?;
++        if let Some(key) = menu_vk(values).or_else(|| reset_key.then(|| "121".to_owned())) {
++            writes.plan(self.root.join("menu-key.txt"), Some(key.clone()))?;
++            live.key = key;
++        }
 +        if name != DEFAULT {
 +            let path = self.path(name)?;
 +            if let Some(raw) = opt(&path)? {
 +                let profile = Vpc::parse(&raw)?;
 +                ensure!(profile.name == *name, "profile-duplicate");
 +            }
-+            writes.plan(path, Some(self.current()?.encode(name, values)))?;
++            writes.plan(path, Some(live.encode(name, values)))?;
 +        }
 +        let selected = if name == DEFAULT { "" } else { name };
 +        writes.plan(self.presets.join("selected.txt"), Some(selected.to_owned()))
@@ -473,16 +516,24 @@ index 0000000..e8693b1
 +
 +    pub fn save_active(&self, cfg: &Config, values: &Values) -> Result<()> {
 +        let mut writes = Writes::default();
-+        self.active(cfg, values, &mut writes)?;
++        self.active(cfg, values, false, &mut writes)?;
 +        self.clear_to_write()?;
 +        writes.commit()
 +    }
 +
 +    pub fn refresh(&self, base: &Path, data_dir: &Path, values: &Values) -> Result<()> {
++        self.refresh_settings(base, data_dir, values, &Values::new())
++    }
++
++    pub fn refresh_settings(&self, base: &Path, data_dir: &Path, values: &Values, changes: &Values) -> Result<()> {
 +        if let Some(cfg) = Config::read_saved(base)?
 +            && cfg.paths.data_dir == data_dir
 +        {
-+            self.save_active(&cfg, values)?;
++            let mut writes = Writes::default();
++            let reset_key = changes.get("menu_key").is_some_and(|s| s == settings::DEFAULT);
++            self.active(&cfg, values, reset_key, &mut writes)?;
++            self.clear_to_write()?;
++            writes.commit()?;
 +        }
 +        Ok(())
 +    }
@@ -502,7 +553,7 @@ index 0000000..e8693b1
 +            }
 +            let path = self.path(name)?;
 +            if !path.try_exists()? {
-+                writes.plan(path, Some(fallback.encode(name, &profile.settings)))?;
++                writes.plan(path, Some(fallback.encode(name, &portable_settings(profile))))?;
 +            }
 +        }
 +        let name = &config.active_profile;
@@ -542,7 +593,7 @@ index 0000000..e8693b1
 +                    writes.plan(old_path, None)?;
 +                }
 +            } else if let Some(previous) = after.profiles.get(old) {
-+                writes.plan(old_path, Some(current.encode(old, &previous.settings)))?;
++                writes.plan(old_path, Some(current.encode(old, &portable_settings(previous))))?;
 +            }
 +        }
 +        if new != DEFAULT {
@@ -586,11 +637,12 @@ index 0000000..e8693b1
 +                        Some(effective.extras.clone()),
 +                    )?;
 +                }
-+                writes.plan(self.root.join("menu-key.txt"), Some(effective.key.clone()))?;
 +                effective
 +            } else {
 +                current
 +            };
++            let vk = menu_vk(values).unwrap_or_else(|| side.key.clone());
++            writes.plan(self.root.join("menu-key.txt"), Some(vk))?;
 +            writes.plan(path, Some(side.encode(new, values)))?;
 +        }
 +        let selected = if new == DEFAULT { "" } else { new };
@@ -652,6 +704,82 @@ index 0000000..e8693b1
 +    fn lookup(path: &Path) -> Vpc {
 +        Vpc::parse(&fs::read_to_string(path).unwrap()).unwrap()
 +    }
++
++    #[test]
++    fn menu_shortcut_header_is_not_a_setting() {
++        let legacy = Vpc::parse("VPC1 Native\nmenu_key=112\n\n[bindings]\nA = Enter\n").unwrap();
++        assert_eq!(legacy.key, "112");
++        assert!(!legacy.values.contains_key("menu_key"));
++        let existing = legacy.encode("Native", &legacy.values);
++        assert!(existing.starts_with("VPC1 Native\nmenu_key=112\n"));
++        assert!(!Vpc::parse(&existing).unwrap().values.contains_key("menu_key"));
++        for (choice, vk) in [("f1","112"), ("f2","113"), ("f3","114"), ("f4","115"), ("f10","121")] {
++            let values = Values::from([("menu_key".into(), choice.into())]);
++            let result = Vpc::parse(&legacy.encode("Native", &values)).unwrap();
++            assert_eq!(result.values, values);
++            assert_eq!(result.key, vk);
++        }
++    }
++
++    #[test]
++    fn menu_legacy_key_survives_unrelated_edits_and_explicit_reset_restores_f10() {
++        let folder = tempfile::tempdir().unwrap();
++        let root = folder.path();
++        let (bridge, mut cfg) = setup(root);
++        let file = bridge.root.join("menu-key.txt");
++        put(&file, "123");
++        bridge.bootstrap(root, &mut cfg).unwrap();
++        for (key, value, vk) in [("frame_pacing","off","123"), ("menu_key","f3","114"), ("menu_key","default","121")] {
++            let changes = Values::from([(key.into(),value.into())]);
++            let values = settings::save(&cfg.paths.data_dir,&changes).unwrap();
++            bridge.refresh_settings(root,&cfg.paths.data_dir,&values,&changes).unwrap();
++            assert_eq!(lookup(&bridge.path("Натив").unwrap()).key,vk);
++            assert_eq!(fs::read_to_string(&file).unwrap(),vk);
++        }
++    }
++
++    #[test]
++    fn shared_profiles_round_trip_new_v091_settings() {
++        let folder = tempfile::tempdir().unwrap();
++        let root = folder.path();
++        let (bridge, mut cfg) = setup(root);
++        let original = bridge.path("Натив").unwrap();
++        let edits = Values::from([
++            ("perf_overlay".into(),"full".into()),("raw_reflections".into(),"on".into()),
++            ("first_person_key".into(),"off".into()),("menu_key".into(),"f2".into())
++        ]);
++        let active = settings::save(&cfg.paths.data_dir,&edits).unwrap();
++        bridge.save_active(&cfg,&active).unwrap();
++        let (next,_) = bridge.edit(root,cfg,Action::Create("Copy".into())).unwrap();
++        cfg = next;
++        assert_eq!(cfg.profiles["Натив"].launch.legacy_perf_overlay, Some(true));
++        assert_eq!(lookup(&original).values, edits);
++        let simple = Values::from([("perf_overlay".into(),"simple".into()),("menu_key".into(),"f3".into())]);
++        let live = settings::save(&cfg.paths.data_dir,&simple).unwrap();
++        bridge.save_active(&cfg,&live).unwrap();
++        let (cfg, values) = bridge.edit(root,cfg,Action::Select("Натив".into())).unwrap();
++        assert_eq!(values,edits);
++        assert_eq!(fs::read_to_string(bridge.root.join("menu-key.txt")).unwrap(),"113");
++        assert_eq!(cfg.profiles["Copy"].settings["perf_overlay"],"simple");
++        let (cfg, _) = bridge.edit(root,cfg,Action::Select("Copy".into())).unwrap();
++        let full = &cfg.profiles["Натив"];
++        assert_eq!(full.launch.legacy_perf_overlay,Some(true));
++        fs::remove_file(&original).unwrap();
++        let mut cfg = cfg;
++        bridge.bootstrap(root,&mut cfg).unwrap();
++        assert_eq!(lookup(&original).values,edits);
++        let mut updated=edits;
++        for mode in ["off","simple","full","off"] {
++            updated.insert("perf_overlay".into(),mode.into());
++            put(&original,&bridge.current().unwrap().encode("Натив",&updated));
++            put(&bridge.root.join("sync-request.txt"),&format!("tick-{mode}-{}",mode.len()));
++            let (after,_) = bridge.poll(root).unwrap().unwrap();
++            let profile=&after.profiles["Натив"];
++            assert_eq!(profile.launch.legacy_perf_overlay,(mode=="full").then_some(true));
++            assert_eq!(profile.settings.get("perf_overlay").map(String::as_str),(mode=="simple").then_some("simple"));
++        }
++    }
++
 +    #[test]
 +    fn shared_profiles_round_trip_new_v090_settings() {
 +        let folder = tempfile::tempdir().unwrap();
@@ -881,10 +1009,10 @@ index 0000000..e8693b1
 +    }
 +}
 diff --git a/launcher/src-tauri/src/platform/windows/paths.rs b/launcher/src-tauri/src/platform/windows/paths.rs
-index 6aba62a..498e176 100644
+index 39ea27d..22f39e0 100644
 --- a/launcher/src-tauri/src/platform/windows/paths.rs
 +++ b/launcher/src-tauri/src/platform/windows/paths.rs
-@@ -133,10 +133,18 @@ pub(crate) fn base_dir(
+@@ -149,10 +149,18 @@ pub(crate) fn base_dir(
  }
  
  pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
@@ -908,10 +1036,10 @@ index 6aba62a..498e176 100644
  
  pub(crate) use crate::config::validate_path as check_path;
 diff --git a/launcher/src-tauri/src/process/environment.rs b/launcher/src-tauri/src/process/environment.rs
-index 7ce7a49..494e6c0 100644
+index 0bb0e13..502fc7c 100644
 --- a/launcher/src-tauri/src/process/environment.rs
 +++ b/launcher/src-tauri/src/process/environment.rs
-@@ -232,6 +232,12 @@ fn build_for_adapter(
+@@ -261,6 +261,12 @@ fn build_for_adapter(
          .stdout(Stdio::piped())
          .stderr(Stdio::piped());
      child.env("LARP_LOG", "info").env("NO_COLOR", "1");
@@ -925,7 +1053,7 @@ index 7ce7a49..494e6c0 100644
          return Ok(child);
      }
 diff --git a/launcher/src-tauri/src/process/runner.rs b/launcher/src-tauri/src/process/runner.rs
-index 42324e8..0afd5fd 100644
+index af8fa56..909851f 100644
 --- a/launcher/src-tauri/src/process/runner.rs
 +++ b/launcher/src-tauri/src/process/runner.rs
 @@ -210,7 +210,11 @@ impl Runner {
@@ -942,7 +1070,7 @@ index 42324e8..0afd5fd 100644
              None
          };
 diff --git a/launcher/src-tauri/src/process/tests_launch.rs b/launcher/src-tauri/src/process/tests_launch.rs
-index db77ab8..d0b5530 100644
+index b5a2b77..74398a2 100644
 --- a/launcher/src-tauri/src/process/tests_launch.rs
 +++ b/launcher/src-tauri/src/process/tests_launch.rs
 @@ -30,7 +30,8 @@ fn playtest_migrates_legacy_launch_settings_like_gui_without_saving() {
@@ -956,10 +1084,10 @@ index db77ab8..d0b5530 100644
          cfg.launch.rt = "off".into();
          cfg.launch.subrender_workers = workers;
 diff --git a/launcher/src-tauri/src/profiles.rs b/launcher/src-tauri/src/profiles.rs
-index 1a680c7..2def153 100644
+index 9594843..f39bb93 100644
 --- a/launcher/src-tauri/src/profiles.rs
 +++ b/launcher/src-tauri/src/profiles.rs
-@@ -279,7 +279,7 @@ fn has_visible_name(name: &str) -> bool {
+@@ -282,7 +282,7 @@ fn has_visible_name(name: &str) -> bool {
      VISIBLE.is_match(name)
  }
  
@@ -969,7 +1097,7 @@ index 1a680c7..2def153 100644
          has_visible_name(name) && name.chars().count() <= 40 && !name.contains(char::is_control),
          "profile-name"
 diff --git a/launcher/src/main.ts b/launcher/src/main.ts
-index fccecdf..74264ca 100644
+index a5e7cda..f9f62d1 100644
 --- a/launcher/src/main.ts
 +++ b/launcher/src/main.ts
 @@ -84,11 +84,13 @@ import {
@@ -1036,7 +1164,7 @@ index fccecdf..74264ca 100644
  function wireEvents(): void {
    app.addEventListener('click', async event => {
      const target = event.target as HTMLElement
-@@ -646,7 +690,11 @@ async function detectHardware(): Promise<void> {
+@@ -652,7 +696,11 @@ async function detectHardware(): Promise<void> {
  }
  
  state.runtimeAuto = createRuntimeAuto()

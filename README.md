@@ -1,10 +1,23 @@
-# Vodka Patch 0.9.0
+# Vodka Patch 0.9.1
 
-**[Скачать для Windows x64 · 21,4 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.0/Vodka-Patch-0.9.0.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.9.0) · [English](#installation)
+**[Скачать для Windows x64 · 22,0 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.9.1) · [English](#installation)
 
-Неофициальное меню для **[VODKA 0.9.0](https://github.com/skuza-oss/vodka/releases/tag/v0.9.0)**. Это проект сообщества, не связанный с командой VODKA.
+Неофициальное меню для **[VODKA 0.9.1](https://vodka.build/)**. Это проект сообщества, не связанный с командой VODKA.
 
-### Новое в 0.9.0
+### Новое в 0.9.1
+
+- **F9** по-прежнему переключает полоску сверху, полоску снизу, подробную панель справа и скрытый режим. В **F10 → Экран → Режим панели FPS** доступны «Выкл.», «Компактный» и «Подробный». Обе полоски сохраняются как «Компактный», поэтому после перезапуска полоска появляется сверху.
+- **F10 → DLSS и кадры → Отражения без фильтра**. На RTX выберите DLSS, включите реконструкцию лучей и новый эффект, затем перезапустите игру. Сравните отражения на воде и стекле ночью. Нагрузка на GPU может вырасти. Пока эффект работает, DLSS и реконструкция лучей заблокированы. Чтобы изменить их, отключите эффект и перезапустите игру.
+- **F10 → Графика → Клавиша вида от первого лица**. Выбор «Выкл.» освобождает F7.
+- **F10 → Интерфейс**. Назначение клавиши меню согласовано с лаунчером. Поддерживаются прежние пользовательские назначения. На геймпаде откройте меню сочетанием View + Menu или LB + Menu.
+
+![Отражения без фильтра в F10](previews/raw91.png)
+
+| Положение счётчика | Клавиша вида от первого лица |
+| --- | --- |
+| ![Режим панели FPS](previews/display91.png) | ![Параметр F7](previews/first91.png) |
+
+### Если вы пропустили 0.9.0
 
 В F10 доступны 14 новых параметров VODKA, в том числе восемь настроек DLSS 5 под NVIDIA Reflex. Введите название через **Ctrl+F**, чтобы изменить значение прямо в результатах поиска.
 
@@ -25,11 +38,11 @@
 | --- | --- |
 | ![Экран](previews/screen90.png) | ![Графика](previews/graphics90.png) |
 
-[Назначение клавиши FPS](previews/keys90.png) · [Управление полётом](previews/flight90.png) · [Изменения в самой VODKA](https://github.com/skuza-oss/vodka/releases/tag/v0.9.0)
+[Назначение клавиши FPS](previews/keys90.png) · [Управление полётом](previews/flight90.png) · [Изменения в самой VODKA](https://vodka.build/)
 
 ### Установка
 
-1. Установите VODKA 0.9.0, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.9.0.
+1. Установите VODKA 0.9.1, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.9.1.
 2. Закройте игру и лаунчеры. Скачайте EXE выше. Файл без цифровой подписи. Контрольная сумма опубликована в выпуске.
 3. Запустите установщик, проверьте выбранные папки и нажмите **«Установить»**. Запускайте игру привычным способом.
 
@@ -37,11 +50,11 @@
 
 **F10** открывает настройки, **Ctrl+F** ищет параметры и привязки клавиш. Изменения автоматически сохраняются в выбранном общем профиле VODKA. Для экспериментов сначала выберите **«Сохранить как…»**. Во время игры переключайте профиль из F10. В Americas остаётся ручное сохранение. Некоторые настройки вступают в силу после перезапуска.
 
-**F9** переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. **F11** управляет предупреждениями. При первом запуске после 0.8.1 дождитесь разового обновления шейдеров. Существующий кэш сохраните.
+**F9** переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. **F11** управляет предупреждениями. Сохраните кэш шейдеров. При первом запуске дождитесь обновления графических конвейеров.
 
 ### Installation
 
-[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.0/Vodka-Patch-0.9.0.exe) for **VODKA v0.9.0 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
+[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1.exe) for **VODKA v0.9.1 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
 
 Configure the stock launcher first, or build the matching runner in Americas Launcher. Close the game and launchers, verify the release checksum and run the installer. Select the matching installations and click **Установить** (Install). The installer is unsigned. It replaces the runner, adds a WPF helper and replaces the standalone VODKA launcher for shared profiles. Americas Launcher itself stays unchanged. Installation rollback is temporary. Keep your own copy of any settings you need to restore later.
 
@@ -51,9 +64,21 @@ The patch contains no game files, personal presets or proprietary runtime DLLs. 
 
 The images below are UI renders with test data. Some unchanged features are illustrated with earlier builds.
 
-## New in 0.9.0
+## New in 0.9.1
 
-Install [VODKA 0.9.0](https://github.com/skuza-oss/vodka/releases/tag/v0.9.0) first. On the first launch after 0.8.1, allow the one-time shader update to complete. Keep your cache.
+- The F9 cycle stays **top → bottom → detailed → hidden**. Both strips map to **Simple** in the profile. A saved Simple overlay starts at the top. Use **Display → Performance overlay** to select Off, Simple or Full.
+- **DLSS & frames → Raw reflections** uses DLSS Ray Reconstruction on RTX. Enable DLSS and Ray Reconstruction first, then turn on Raw reflections and restart. While active, the two required settings stay locked. Disable the effect and restart to unlock them.
+- Turn the first-person shortcut off in **Graphics** to free F7. The settings shortcut in **Interface** now works with launcher profiles and legacy key bindings. View + Menu and LB + Menu both open settings on a controller.
+
+![Raw reflections](previews/raw91en.png)
+
+| Performance overlay | First-person key |
+| --- | --- |
+| ![Display](previews/display91en.png) | ![Graphics](previews/first91en.png) |
+
+## Also included from 0.9.0
+
+Install [VODKA 0.9.1](https://vodka.build/) first. Keep the shader cache and let startup pipeline preparation finish.
 
 - **Display** adds live frame pacing and a configurable performance overlay key. If that key conflicts with an existing menu shortcut, use F10 to open settings.
 - **Graphics** adds texture sharpness, 16× anisotropic filtering and a live colour filter. **Light & shadows** adds full-detail reflections. Restart the game after changing texture sharpness, filtering or reflections.
@@ -118,9 +143,9 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 | Display and video memory | HDR |
 | --- | --- |
-| ![Display](previews/screen90.png) | ![HDR](previews/hdr.png) |
+| ![Display](previews/display91.png) | ![HDR](previews/hdr.png) |
 | **Graphics** | **DLSS and frame generation** |
-| ![Graphics](previews/graphics90.png) | ![Upscaling](previews/dlss81.png) |
+| ![Graphics](previews/first91.png) | ![Upscaling](previews/raw91.png) |
 | **Lighting and shadows** | **World and vehicles** |
 | ![Lighting](previews/light.png) | ![World](previews/world.png) |
 | **Controls** | **Key bindings** |
@@ -132,9 +157,9 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 ## Source and checks
 
-The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.9.0](https://github.com/skuza-oss/vodka/tree/e71f45ab581e2a6e4562e3dd4413ee72a29add5b). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
+The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.9.1](https://git.vodka.build/skuza/vodka/src/commit/b97d1a94dc5a3dd8f063efb51b03c734fbf9af59). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
 
-Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.9.0.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.0/Vodka-Patch-0.9.0-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
+Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.9.1.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
 
 Tests covered WPF rendering in both languages, profile exchange with the launcher, input handling, upgrades, repeat installation and rollback with a locked file in isolated Windows folders. We did not run a live gameplay session or measure FPS gains.
 

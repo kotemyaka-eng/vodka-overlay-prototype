@@ -58,6 +58,9 @@ internal sealed partial class SettingsPanel {
     static string Aliases(Setting r){
         if(r.Key.StartsWith("neural_rendering_"))return "dlss 5 дилсс длсс нейрорендеринг neural rendering";
         switch(r.Key){
+            case "perf_overlay":return "панель fps фпс счетчик оверлей overlay simple full f9";
+            case "raw_reflections":return "отражения без фильтра вода стекло dlss rr raw reflections реконструкция лучей";
+            case "first_person_key":return "f7 вид от первого лица клавиша first person key";
             case "panel_key":return "f9 фпс счетчик fps хоткей panel key";
             case "frame_pacing":return "плавность фризы время кадра pacing";
             case "full_reflections":return "отражения стекло вода reflections";
@@ -98,7 +101,7 @@ internal sealed partial class SettingsPanel {
             case "ui3":return "цвет акцента accent color";
             case "ui4":return "анимация меню menu animations";
             case "ui5":return "описания параметров setting descriptions";
-            case "ui6":return "открыть и скрыть меню toggle menu";
+            case "ui6":return "открыть и скрыть меню toggle menu f10 menu key";
             case "cache":return "проверить размер кеш кэш шейдеров обслуживание check shader cache maintenance";
             case "clean":return "очистить старые шейдеры кеш кэш vsh1 vsh2 обслуживание cleanup after exit maintenance";
         }

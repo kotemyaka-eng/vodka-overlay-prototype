@@ -17,6 +17,7 @@ class PanelCheck {
     }
     [STAThread] static void Main(){
         Require(PanelWindow.LogicalButtons(2,false)==2&&PanelWindow.LogicalButtons(4,true)==2&&PanelWindow.LogicalButtons(34,true)==36,"primary mouse button in fullscreen");
+        Check91();
         Check90();
         Check81();
         Check25();
@@ -71,6 +72,58 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(0);Require(p.height==580,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
         var restored=new SettingsPanel(file);Require(restored.height==580&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check91(){
+        string ini=Path.GetFullPath("sample/test91-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(ini){cpu="Core Ultra 7 270K Plus",gpu="GeForce RTX 5070 Ti",ram="64",vram="16"};
+        var sent=new List<string>();p.Send=sent.Add;
+        foreach(var line in File.ReadAllLines("sample/menu91.tsv"))p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");p.Receive("SYNC\t1");p.Receive("SHOW");
+        Require(p.Current.Key=="frame_generation"&&p.Current.Id=="g25","0.9.1 generation position");
+        int labels=0;
+        foreach(bool en in new[]{false,true}){
+            p.SetMenuLanguage(en);
+            for(int j=0;j<=7;j++){
+                p.Go(j);
+                foreach(var r in p.List){
+                    if(SettingsPanel.ChoiceBar.Measure(r.Title,p.LabelSize(r))>p.LabelWidth(r))
+                        throw new Exception("0.9.1 label overflow "+r.Key);
+                    RequireNoDuplicateKey(r);labels++;
+                }
+            }
+            p.Go(2);
+            Require(p.List.Count==19&&p.List[5].Key=="raw_reflections"&&p.List[10].Key=="reflex","Raw after RR, generation and Reflex retained");
+            p.List[0].At=2;p.List[4].At=2;
+            p.PointerMove(new Point(270,347),270);
+            Require(p.Current.Key=="raw_reflections"&&p.Current.At==0,"Raw disabled initially");
+            Render(p,en?"sample/raw91en.png":"sample/raw91.png");
+            p.Go(0);
+            Require(p.List[7].Key=="perf_overlay"&&p.List[8].Key=="panel_key","performance mode before shortcut");
+            p.PointerMove(new Point(260,431),260);
+            Render(p,en?"sample/display91en.png":"sample/display91.png");
+            p.Go(1);
+            Require(p.List[6].Key=="first_person_key","F7 after first person");
+            p.PointerMove(new Point(260,390),260);
+            Render(p,en?"sample/first91en.png":"sample/first91.png");
+        }
+        p.SetMenuLanguage(false);
+        p.SetQuery("Raw reflections");Require(p.Current.Key=="raw_reflections","bilingual raw search");
+        sent.Clear();p.ActionKey(16);Require(sent.Contains("SET g14 2"),"Raw toggle uses correct code");
+        p.SetQuery("Клавиша вида от первого лица");sent.Clear();p.SetIndex(1);
+        Require(sent.Contains("SET g54 2"),"free F7");
+        p.SetQuery("Режим панели FPS");sent.Clear();p.SetIndex(1);p.SetIndex(2);p.SetIndex(0);
+        Require(sent.SequenceEqual(new[]{"SET g55 2","SET g55 3","SET g55 1"}),"Simple, Full and Off use 0.9.1 codes");
+        Require(labels>=440,"0.9.1 bilingual labels "+labels);
+        if(File.Exists(ini))File.Delete(ini);
+    }
+    static void RequireNoDuplicateKey(Setting r){
+        if(r.Key=="menu_key")throw new Exception("Duplicate shortcut editor");
+        if(r.Kind!="choice")return;
+        var bar=SettingsPanel.Options(r);
+        for(int k=0;k<bar.labels.Length&&!bar.drop;k++){
+            if(SettingsPanel.ChoiceBar.Measure(bar.labels[k],bar.font)>bar.edges[k+1]-bar.edges[k]-3)
+                throw new Exception("0.9.1 value overflow "+r.Key);
+        }
     }
     static void Check90(){
         string ini=Path.GetFullPath("sample/test90-"+Guid.NewGuid().ToString("N")+".ini");
