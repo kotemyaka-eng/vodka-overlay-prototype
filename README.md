@@ -1,10 +1,28 @@
-# Vodka Patch 0.9.1
+# Vodka Patch 0.9.2
 
-**[Скачать для Windows x64 · 22,0 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.9.1) · [English](#installation)
+**[Скачать для Windows x64 · 22,8 МиБ](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2/Vodka-Patch-0.9.2.exe)** · [Страница выпуска и SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v0.9.2) · [English](#installation)
 
-Неофициальное меню для **[VODKA 0.9.1](https://vodka.build/)**. Это проект сообщества, не связанный с командой VODKA.
+Неофициальное меню для **[VODKA 0.9.2](https://vodka.build/)**. Это проект сообщества, не связанный с командой VODKA.
 
-### Новое в 0.9.1
+### Новое в 0.9.2
+
+Откройте **F10 → Управление** и выберите **Клавиатура** или **Геймпад**. Через Ctrl+F можно найти и изменить параметр из любой группы. Чтобы перейти к переключателю без мыши, нажмите ↑ на первой строке, затем используйте ←, → и Enter.
+
+- **Клавиатура → Плавный газ.** Время набора полного газа при удержании W в машине или лодке. Начните с 700 мс. «Выкл.» сразу даёт полный газ.
+- **Геймпад.** В 11 группах доступны 42 действия, 34 настройки устройства и четыре настройки стиков. Для ходьбы, авто и мотоциклов, лодок, авиации и дронов есть отдельные раскладки. Выберите действие, откройте список и укажите кнопку. Если она занята, действия поменяются местами.
+- **DualSense.** Настраиваются вибрация, адаптивные курки, световая панель, динамик и жесты. Возможности зависят от модели и подключения. Назначения DualSense Edge не проверялись на устройстве.
+- **Профили.** Раскладки геймпада и его аппаратные настройки остаются на ПК. Настройки стиков по-прежнему входят в профиль. Сброс клавиатуры не сбрасывает стики. Старые профили без времени набора газа сохраняют текущее значение.
+
+![Назначения для авто и мото](previews/driving92.png)
+
+| Плавный газ | Выбор группы |
+| --- | --- |
+| ![Клавиатура](previews/keyboard92.png) | ![Группы геймпада](previews/groups92.png) |
+| [Стики и вибрация](previews/haptics92.png) | [Динамик](previews/speaker92.png) · [Сенсор](previews/touch92.png) |
+
+В [штатной VODKA 0.9.2](https://git.gtahub.st/skuza/vodka/releases/tag/v0.9.2) изменили работу ограничителя FPS. В лаунчере появились выбор монитора, отдельные профили модов и раздельные пресеты DLSS Super Resolution и Ray Reconstruction. Существующий кэш шейдеров сохраните.
+
+### Из версии 0.9.1
 
 - **F9** по-прежнему переключает полоску сверху, полоску снизу, подробную панель справа и скрытый режим. В **F10 → Экран → Режим панели FPS** доступны «Выкл.», «Компактный» и «Подробный». Обе полоски сохраняются как «Компактный», поэтому после перезапуска полоска появляется сверху.
 - **F10 → DLSS и кадры → Отражения без фильтра**. На RTX выберите DLSS, включите реконструкцию лучей и новый эффект, затем перезапустите игру. Сравните отражения на воде и стекле ночью. Нагрузка на GPU может вырасти. Пока эффект работает, DLSS и реконструкция лучей заблокированы. Чтобы изменить их, отключите эффект и перезапустите игру.
@@ -42,11 +60,11 @@
 
 ### Установка
 
-1. Установите VODKA 0.9.1, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.9.1.
+1. Установите VODKA 0.9.2, откройте лаунчер и завершите начальную настройку. Для Americas Launcher сначала соберите раннер 0.9.2.
 2. Закройте игру и лаунчеры. Скачайте EXE выше. Файл без цифровой подписи. Контрольная сумма опубликована в выпуске.
 3. Запустите установщик, проверьте выбранные папки и нажмите **«Установить»**. Запускайте игру привычным способом.
 
-**Что изменится.** Для VODKA установщик заменит лаунчер и ядро модифицированными версиями и добавит VodkaMenu.exe. Для Americas обновится только раннер с меню. При использовании обоих лаунчеров раскладка общая. При ошибке установки изменения откатываются. Постоянные резервные копии не создаются. Если нужен независимый откат, заранее сохраните свои настройки и профили.
+**Что изменится.** Для VODKA установщик заменит лаунчер и ядро модифицированными версиями и добавит VodkaMenu.exe. Для Americas обновится только раннер с меню. При использовании обоих лаунчеров раскладка клавиатуры общая. При ошибке установки изменения откатываются. Постоянные резервные копии не создаются. Если нужен независимый откат, заранее сохраните свои настройки и профили.
 
 **F10** открывает настройки, **Ctrl+F** ищет параметры и привязки клавиш. Изменения автоматически сохраняются в выбранном общем профиле VODKA. Для экспериментов сначала выберите **«Сохранить как…»**. Во время игры переключайте профиль из F10. В Americas остаётся ручное сохранение. Некоторые настройки вступают в силу после перезапуска.
 
@@ -54,7 +72,7 @@
 
 ### Installation
 
-[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1.exe) for **VODKA v0.9.1 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
+[Download the Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2/Vodka-Patch-0.9.2.exe) for **VODKA v0.9.2 only**. Independent community release. The installer is in Russian. The settings menu supports English and Russian. Some F9 labels are still in Russian.
 
 Configure the stock launcher first, or build the matching runner in Americas Launcher. Close the game and launchers, verify the release checksum and run the installer. Select the matching installations and click **Установить** (Install). The installer is unsigned. It replaces the runner, adds a WPF helper and replaces the standalone VODKA launcher for shared profiles. Americas Launcher itself stays unchanged. Installation rollback is temporary. Keep your own copy of any settings you need to restore later.
 
@@ -64,7 +82,23 @@ The patch contains no game files, personal presets or proprietary runtime DLLs. 
 
 The images below are UI renders with test data. Some unchanged features are illustrated with earlier builds.
 
-## New in 0.9.1
+## New in 0.9.2
+
+Open **F10 → Controls** and switch between **Keyboard** and **Gamepad**. From the first row, press Up to reach the selector, then use Left, Right and Enter. Ctrl+F searches across groups.
+
+- **Gas ramp** controls how long W takes to reach full throttle in cars and boats. Try 700 ms or choose Off for immediate full throttle.
+- **Gamepad** has 11 groups with 42 actions, 34 device settings and four stick controls. Select an action and choose a button from the list. VODKA swaps conflicting assignments. On-foot, driving, boat, aircraft and drone layouts can be edited separately.
+- **DualSense** options include adaptive triggers, vibration, lighting, speaker routing and touchpad gestures. Support depends on the device and connection. DualSense Edge assignments have not been tested on hardware.
+- **Profiles** keep controller mappings and device preferences local. Stick tuning stays in settings profiles. Loading older profiles without a gas ramp value preserves the existing setting. Mod profiles remain separate.
+
+![Driving controls](previews/driving92en.png)
+
+| Keyboard | On foot |
+| --- | --- |
+| ![Keyboard gas ramp](previews/keyboard92en.png) | ![On-foot actions](previews/pad92en.png) |
+| [Sticks and haptics](previews/haptics92en.png) | [Speaker](previews/speaker92en.png) · [Touchpad](previews/touch92en.png) |
+
+## Also included from 0.9.1
 
 - The F9 cycle stays **top → bottom → detailed → hidden**. Both strips map to **Simple** in the profile. A saved Simple overlay starts at the top. Use **Display → Performance overlay** to select Off, Simple or Full.
 - **DLSS & frames → Raw reflections** uses DLSS Ray Reconstruction on RTX. Enable DLSS and Ray Reconstruction first, then turn on Raw reflections and restart. While active, the two required settings stay locked. Disable the effect and restart to unlock them.
@@ -78,7 +112,7 @@ The images below are UI renders with test data. Some unchanged features are illu
 
 ## Also included from 0.9.0
 
-Install [VODKA 0.9.1](https://vodka.build/) first. Keep the shader cache and let startup pipeline preparation finish.
+Install [VODKA 0.9.2](https://vodka.build/) first. Keep the shader cache and let startup pipeline preparation finish.
 
 - **Display** adds live frame pacing and a configurable performance overlay key. If that key conflicts with an existing menu shortcut, use F10 to open settings.
 - **Graphics** adds texture sharpness, 16× anisotropic filtering and a live colour filter. **Light & shadows** adds full-detail reflections. Restart the game after changing texture sharpness, filtering or reflections.
@@ -149,7 +183,7 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 | **Lighting and shadows** | **World and vehicles** |
 | ![Lighting](previews/light.png) | ![World](previews/world.png) |
 | **Controls** | **Key bindings** |
-| ![Controls](previews/flight90.png) | ![Key bindings](previews/keys.png) |
+| ![Controls](previews/pad92.png) | ![Gamepad bindings](previews/driving92.png) |
 | **Experimental** | **Maintenance** |
 | ![Experiments](previews/experimental.png) | ![Maintenance](previews/maintenance.png) |
 | **Interface** | |
@@ -157,9 +191,9 @@ Placement examples use a neutral 1280 × 720 canvas. Click an image for a larger
 
 ## Source and checks
 
-The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.9.1](https://git.vodka.build/skuza/vodka/src/commit/b97d1a94dc5a3dd8f063efb51b03c734fbf9af59). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
+The [runner diff](runner.patch) and [launcher diff](launcher.patch) apply to [skuza-oss/vodka at v0.9.2](https://git.gtahub.st/skuza/vodka/src/commit/330ec3044bb28214297d22537148ecd81efd78fd). The runner communicates with the [WPF overlay](ui/Panel.cs). [Search.cs](ui/Search.cs) handles search and [PerfPanel.cs](ui/PerfPanel.cs) draws performance information. The [installer](patch/Dual.cs) checks supported versions and uses in-memory rollback during installation.
 
-Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.9.1.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.1/Vodka-Patch-0.9.1-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
+Use a fresh build directory on Windows x64 with PowerShell 7, Git, Rust via rustup, MSVC with the Windows SDK and DXC, Node.js, pnpm 11, Python 3 and .NET Framework 4.8 with WPF. Run `./build.ps1` from the repository root. It fetches the pinned upstream tag if no baseline is present, applies both diffs, builds the two Rust programs, runs the overlay checks and packages `patch/Vodka Patch 0.9.2.exe`. The [source bundle](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2/Vodka-Patch-0.9.2-source.zip) includes the upstream build sources. Cargo and pnpm dependencies may require network access.
 
 Tests covered WPF rendering in both languages, profile exchange with the launcher, input handling, upgrades, repeat installation and rollback with a locked file in isolated Windows folders. We did not run a live gameplay session or measure FPS gains.
 

@@ -90,7 +90,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     int dragIndex;
     int hotKey=121;
     string file;
-    internal List<Setting> List {get{return pages[page];}}
+    internal List<Setting> List {get{return DeviceBar?deviceRows:pages[page];}}
     internal Setting Current {get{return List.Count==0?null:List[cursor[page]];}}
     static readonly CultureInfo Culture=CultureInfo.GetCultureInfo("ru-RU");
     static SolidColorBrush Paint(string hex,double opacity=1){
@@ -160,7 +160,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             case "SYNC":sharedProfiles=f.Length>1&&f[1]=="1";break;
             case "SYNC_ERROR":notice=L("Профиль не синхронизирован. Проверь доступ к папке профилей.","Could not sync profile. Check folder access.");break;
             case "FIND":openIndex=-1;FocusSearch(true);break;
-            case "SHOW":openIndex=-1;searchFocus=false;selectQuery=false;waiting="";confirm=false;serviceConfirm=false;notice="";dialog=0;busy=false;break;
+            case "SHOW":deviceFocus=groupPick=-1;openIndex=-1;searchFocus=false;selectQuery=false;waiting="";confirm=false;serviceConfirm=false;notice="";dialog=0;busy=false;break;
             case "PRESETS":selected=f[1];names=f.Skip(2).Where(n=>n.Length>0).ToArray();break;
             case "TYPE":if(dialog==2&&!busy)TypeName(int.Parse(f[1]),f[2]=="1");
                 else if(searchFocus&&dialog==0)TypeQuery(int.Parse(f[1]),f[2]=="1");break;
@@ -174,7 +174,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
                 bool firstSnapshot=pages[2].Count==0;
                 for(int p=0;p<7;p++)pages[p].Clear();
                 foreach(var row in incoming)pages[row.Page].Add(row);
-                ArrangeScreen();
+                ArrangeScreen();SyncDevices();
                 if(firstSnapshot)cursor[2]=Math.Max(0,pages[2].FindIndex(r=>r.Key=="frame_generation"));
                 Interface();waiting="";RefreshSearch(false);AdjustScroll();
                 if(Picking&&(Current==null||Current.Kind!="choice"||openIndex>=Current.Values.Length))openIndex=-1;
@@ -197,11 +197,13 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     internal void Go(int section){
         HoverChoice(null,-1);
         if(waiting!="")return;
-        openIndex=-1;EndSearch();page=(section+9)%9;confirm=false;serviceConfirm=false;notice="";AdjustScroll();InvalidateVisual();
+        groupPick=deviceFocus=openIndex=-1;EndSearch();page=(section+9)%9;confirm=false;serviceConfirm=false;notice="";AdjustScroll();InvalidateVisual();
     }
     internal void Wheel(int amount){
         HoverChoice(null,-1);
         if(drag)return;
+        if(groupPick>=0){GroupStep(-Math.Sign(amount));return;}
+        deviceFocus=-1;
         if(Picking){Pick(-Math.Sign(amount));return;}
         if(dialog!=0){if(dialog==6)ScrollDifference(amount);else if(dialog==1&&names.Length>0)MovePreset(-Math.Sign(amount),names.Length);return;}
         if(waiting!=""||List.Count==0||amount==0)return;
@@ -220,7 +222,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
             BlurSearch();waiting=r.Id;Send(r.Page==7?"KEY":"SET "+r.Id+" 0");InvalidateVisual();return;
         }
         int i=(index+r.Values.Length)%r.Values.Length;
-        if(i==r.At)return;
+        if(i==r.At||r.Id.StartsWith("p")&&r.Codes!=null&&r.Codes[i]==255)return;
         r.At=i;
         if(r.Page==7){prefs[pages[7].IndexOf(r)]=i;Save();}
         else Send("SET "+r.Id+" "+r.Codes[i]);
@@ -241,10 +243,10 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     bool IsOn(Setting r){return r.Value=="Вкл."||r.Value.Contains("(Вкл.)")||r.Value.Equals("on",StringComparison.OrdinalIgnoreCase)||r.Value.ToLowerInvariant().Contains("(on)");}
     void ResetSection(){
-        if(!confirm){confirm=true;notice=L("Сбросить раздел? Нажми ещё раз или Enter. Esc — отмена.","Reset this section? Press Enter to confirm or Esc to cancel.");InvalidateVisual();return;}
+        if(!confirm){confirm=true;notice=PadTab?L("Сбросить геймпад, сохранив настройки стиков? Enter — да, Esc — отмена.","Reset gamepad except stick tuning? Enter confirms, Esc cancels."):L("Сбросить раздел? Нажми ещё раз или Enter. Esc — отмена.","Reset this section? Press Enter to confirm or Esc to cancel.");InvalidateVisual();return;}
         confirm=false;notice="";
         if(page==7){prefs=(int[])defaults.Clone();Save();Send("DEFAULTKEY");}
-        else Send("RESET "+page);
+        else Send("RESET "+(PadTab?10:page));
         InvalidateVisual();
     }
     internal void ActionKey(int action){
@@ -262,6 +264,10 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         if(Searching&&(action&192)!=0){Go(order[(Array.IndexOf(order,returnPage)+((action&64)!=0?8:1))%9]);return;}
         if(searchFocus&&(action&31)!=0)BlurSearch();
         if(page==Service){ServiceKey(action);return;}
+        if(DeviceKey(action))return;
+        if(!confirm&&(action&16)!=0&&Current!=null&&Current.Kind=="choice"&&Options(Current).drop){
+            openIndex=Current.At;InvalidateVisual();return;
+        }
         if(!Searching&&(action&1)!=0&&cursor[page]==0){OpenPresets();return;}
         if(confirm && (action&16)!=0){ResetSection();return;}
         bool cancel=confirm;confirm=false;notice="";
@@ -299,6 +305,9 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     internal void PointerMove(Point p,double screenX){
         if(drag){if(sizing)ScaleMove(screenX);else DragSlider(p.X);return;}
+        if(groupPick>=0){GroupPointer(p,false,false);Cursor=Cursors.Hand;return;}
+        if(dialog==0&&DeviceHit(p)>=0){Cursor=Cursors.Hand;return;}
+        if(deviceFocus>=0&&RowAt(p)>=0){deviceFocus=-1;InvalidateVisual();}
         if(Picking){SelectChoice(p,false);Cursor=Cursors.Hand;return;}
         if(SearchAt(p)&&dialog==0&&!serviceConfirm){Cursor=Cursors.IBeam;return;}
         if(CanMove(p)){HoverChoice(null,-1);Cursor=Cursors.SizeAll;return;}
@@ -315,6 +324,7 @@ internal sealed partial class SettingsPanel:FrameworkElement {
     }
     internal void PointerDown(Point p,double screenX,MouseButton button,bool embedded,double screenY=0){
         if(moving)return;
+        if(groupPick>=0){GroupPointer(p,true,button!=MouseButton.Left);return;}
         if(Picking){if(button==MouseButton.Left)SelectChoice(p,true);else CloseChoice();return;}
         if(waiting!=""){
             if(Current!=null&&Current.Page!=7)Send("MOUSE "+(button==MouseButton.Left?1:button==MouseButton.Right?2:button==MouseButton.Middle?4:button==MouseButton.XButton1?5:6));
@@ -333,6 +343,8 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         BlurSearch();
         if(LanguageAt(p)&&!busy){HoverChoice(null,-1);SetMenuLanguage(p.X>=724);return;}
         if(dialog!=0){PresetClick(p,button==MouseButton.Right);return;}
+        deviceFocus=-1;
+        if(DeviceHit(p)>=0&&button==MouseButton.Left){DevicePress(DeviceHit(p));return;}
         if(InHeader(p)){OpenPresets();return;}
         if(CloseAt(p)){Send("CLOSE");return;}
         if(button==MouseButton.Left&&CanMove(p)){
@@ -482,8 +494,9 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         if(page==Service)DrawService(dc);
         else {
         if(Searching)DrawResultsTitle(dc);
+        else if(DeviceBar)DrawDeviceBar(dc);
         else Text(dc,L(Titles[page],enTitles[page]),236,64,450,52,20,white,true);
-        if(!Searching&&List.Count>0)Text(dc,(cursor[page]+1)+" / "+List.Count,698,64,96,52,13,dim,true,TextAlignment.Right);
+        if(!DeviceBar&&!Searching&&List.Count>0)Text(dc,(cursor[page]+1)+" / "+List.Count,698,64,96,52,13,dim,true,TextAlignment.Right);
         for(int i=0;i<visible && top[page]+i<List.Count;i++){
             var item=List[top[page]+i];
             bool locked=HdrLocked(item);
@@ -517,9 +530,9 @@ internal sealed partial class SettingsPanel:FrameworkElement {
         }
         if(Searching)Text(dc,L("Ctrl+F   Поиск","Ctrl+F   Search"),650,h-44,154,44,12,dim,false,TextAlignment.Right);
         else if(page!=Service){
-            Symbol(dc,10,657,h-29,14,dim);Text(dc,confirm?L("Подтвердить","Confirm"):L("Сбросить раздел","Reset section"),677,h-44,130,44,12,dim);
+            Symbol(dc,10,657,h-29,14,dim);Text(dc,confirm?L("Подтвердить","Confirm"):PadTab?L("Сбросить геймпад","Reset gamepad"):L("Сбросить раздел","Reset section"),677,h-44,130,44,12,dim);
         }
-        DrawChoiceList(dc);
+        DrawGroups(dc);DrawChoiceList(dc);
         DrawPresets(dc);
         if(serviceConfirm)DrawServiceConfirm(dc);
         dc.Pop();Box(dc,1,1,PanelWidth-2,h-2,null,16,Paint("#FFFFFF",.18));

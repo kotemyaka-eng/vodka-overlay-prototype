@@ -1,11 +1,11 @@
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 1f45b7e..7612495 100644
+index 8f13241..5ef48f1 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
-@@ -294,6 +294,8 @@ enum Console {
- fn main() -> Result<()> {
-     #[cfg(windows)]
-     tune_allocator();
+@@ -309,6 +309,8 @@ fn main() -> Result<()> {
+         .as_ref()
+         .is_ok_and(|cli| cli.command.starts_title())
+         .then(larp_hle::modules::xmem::reserve_low4g_cushion);
 +    #[cfg(windows)]
 +    larp_hle::settings::experiments::startup();
      larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
@@ -58,10 +58,10 @@ index 8c9e4c9..3b03f67 100644
          && resolved.starts_with(&root)
      {
 diff --git a/crates/larp-game/src/prompts.rs b/crates/larp-game/src/prompts.rs
-index 65fc9c1..a210429 100644
+index 75e7eaf..a5f2918 100644
 --- a/crates/larp-game/src/prompts.rs
 +++ b/crates/larp-game/src/prompts.rs
-@@ -382,8 +382,47 @@ impl KeyCapLayout {
+@@ -382,8 +382,39 @@ impl KeyCapLayout {
      }
  }
  
@@ -76,11 +76,10 @@ index 65fc9c1..a210429 100644
 +pub fn use_extra_keys(maps: [Bindings;4]) { let _ = EXTRA_KEYS.set(maps); }
 +fn pc_labels(keys: &[(PadControl,Vec<u8>)], buttons: &[PadControl]) -> Option<Vec<&'static str>> {
 +    let mut names = labels_for(Some(keys), buttons)?;
-+    if names == ["Mouse"] {
-+        return Some(vec!["Мышь"]);
-+    }
-+    for (name, button) in names.iter_mut().zip(buttons) {
-+        if buttons.len() > 1 {
++    // Keep the 0.9.2 mouse, Enter and Backspace tokens intact. The native
++    // renderer turns these tokens into pictures, including mouse motion.
++    if buttons.len() > 1 {
++        for (name, button) in names.iter_mut().zip(buttons) {
 +            let arrow = match button {
 +                PadControl::Up => VK_UP, PadControl::Down => VK_DOWN,
 +                PadControl::Left => VK_LEFT, PadControl::Right => VK_RIGHT,
@@ -89,13 +88,6 @@ index 65fc9c1..a210429 100644
 +            if keys.iter().any(|(control, bound)| control == button && bound.contains(&arrow)) {
 +                *name = key_label(arrow)?;
 +            }
-+        } else {
-+            *name = match *name {
-+                "↵" => "Enter", "⌫" => "Back",
-+                "M↑" => "Мышь↑", "M↓" => "Мышь↓", "M←" => "Мышь←", "M→" => "Мышь→",
-+                "LMB" => "ЛКМ", "RMB" => "ПКМ", "MMB" => "СКМ",
-+                text => text,
-+            };
 +        }
 +    }
 +    Some(names)
@@ -110,16 +102,7 @@ index 65fc9c1..a210429 100644
  }
  
  /// [`input_labels`] with the bound keys given: with them, a control shows
-@@ -470,6 +509,8 @@ fn cap() -> Contour {
- fn label(keys: &[&str], glyphs: &HashMap<char, Glyph>) -> Option<Vec<Contour>> {
-     let rows: Vec<String> = if keys.len() == 4 {
-         keys.chunks(2).map(<[&str]>::concat).collect()
-+    } else if let [text] = keys && let Some(direction) = text.strip_prefix("Мышь") && !direction.is_empty() {
-+        vec!["Мышь".into(), direction.to_owned()]
-     } else {
-         vec![keys.concat()]
-     };
-@@ -545,22 +586,16 @@ fn icon_number(name: &[u8]) -> Option<u32> {
+@@ -521,22 +552,16 @@ fn icon_number(name: &[u8]) -> Option<u32> {
      std::str::from_utf8(digits).ok()?.parse().ok()
  }
  
@@ -151,7 +134,7 @@ index 65fc9c1..a210429 100644
      placed.sort_unstable();
      if placed.windows(2).any(|pair| pair[0].0 == pair[1].0) {
          return None;
-@@ -757,11 +792,17 @@ pub(crate) const LOOK_MARKERS: [&[u8]; LITERAL_LOOK + 1] = [
+@@ -752,11 +777,17 @@ pub(crate) const LOOK_MARKERS: [&[u8]; LITERAL_LOOK + 1] = [
      b"larp_look.L14", b"larp_look.L15", b"larp_look.L16", b"larp_look.L17",
  ];
  
@@ -169,7 +152,7 @@ index 65fc9c1..a210429 100644
      let source = PAD_ICONS.iter().position(|&icon| icon == number)?;
      let mut name = CAP_PROBE.to_owned();
      name.push(b'A' + source as u8);
-@@ -769,6 +810,9 @@ fn cap_probe(number: u32) -> Option<Vec<u8>> {
+@@ -764,6 +795,9 @@ fn cap_probe(number: u32) -> Option<Vec<u8>> {
  }
  
  fn cap_number(probe: &[u8]) -> Option<u8> {
@@ -179,7 +162,7 @@ index 65fc9c1..a210429 100644
      let [source] = *probe.strip_prefix(CAP_PROBE)? else { return None };
      (b'A'..=b'P').contains(&source).then(|| source - b'A')
  }
-@@ -802,6 +846,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, Vec<Vec<u8>>)]) -> Option<()> {
+@@ -831,6 +865,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, Vec<Vec<u8>>)], title_named: u64
      let sprite = abc.ancestry(&SPRITE_ASSET_ANCESTRY[..6]);
      let markers: Vec<u32> = LOOK_MARKERS
          .iter()
@@ -187,7 +170,7 @@ index 65fc9c1..a210429 100644
          .map(|marker| abc.class_name(marker))
          .collect::<Option<_>>()?;
      for &marker in &markers {
-@@ -815,7 +860,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, Vec<Vec<u8>>)]) -> Option<()> {
+@@ -844,7 +879,7 @@ fn live_classes(abc: &mut Abc, numbers: &[(u32, Vec<Vec<u8>>)], title_named: u64
      }
      // Most icons retain their original three children. Only the small
      // group with alternate key caps needs the rest. No glyph work per frame.
@@ -196,7 +179,7 @@ index 65fc9c1..a210429 100644
          if !numbers.iter().any(|(_, classes)| classes.len() == count) {
              continue;
          }
-@@ -1053,6 +1098,41 @@ pub(crate) fn with_alternates(
+@@ -1088,6 +1123,41 @@ pub(crate) fn with_alternates(
              driving_icons |= 1 << number;
          }
      }
@@ -238,7 +221,7 @@ index 65fc9c1..a210429 100644
      let mut abc = Abc::new();
      for copy in &copies {
          abc.sprite_asset(&copy.class).ok_or(Refusal::Unreadable)?;
-@@ -1076,8 +1156,11 @@ pub(crate) fn with_alternates(
+@@ -1111,8 +1181,11 @@ pub(crate) fn with_alternates(
                  icon_class(alternate_platform(if has { style } else { first }), number)
              };
              let mut classes = LOOKS.map(class).to_vec();
@@ -251,10 +234,24 @@ index 65fc9c1..a210429 100644
              }
              (number, classes)
          })
-@@ -1237,6 +1320,32 @@ mod tests {
+@@ -1307,6 +1380,46 @@ mod tests {
      };
      use super::{Glyph, ICONS, Refusal, controls, icon_number, input_labels, key_caps, key_label, label};
  
++    #[test]
++    fn context_prompts_keep_native_mouse_and_keyboard_pictures() {
++        use super::{pc_labels, picture};
++        use larp_core::pad::PadControl as C;
++        for key in [1, 2, 4, 5, 6, 8, 13, 16, 32] {
++            let binding = [(C::A, vec![key])];
++            let labels = pc_labels(&binding, &[C::A]).unwrap();
++            assert!(picture::picture(labels[0]).is_some(), "{key}");
++        }
++        let labels = pc_labels(&[], &[C::RightStickUp]).unwrap();
++        assert!(picture::picture(labels[0]).is_some());
++        assert_eq!(pc_labels(&[], &[C::RightStickUp, C::RightStickDown]), Some(vec!["Mouse"]));
++    }
++
 +    #[test]
 +    #[ignore = "Isolated keyboard fixture uses process-wide maps"]
 +    fn extra_contexts_export_menu_radio_and_aircraft_keys() {
@@ -268,8 +265,8 @@ index 65fc9c1..a210429 100644
 +            vec![(C::X,vec![b'Q']),(C::B,vec![b'E'])],
 +            vec![(C::A,vec![16])],
 +        ];
-+        assert_eq!(pc_labels(&maps[0], &[C::A]),Some(vec!["Enter"]));
-+        assert_eq!(pc_labels(&maps[0], &[C::B]),Some(vec!["Back"]));
++        assert_eq!(pc_labels(&maps[0], &[C::A]),Some(vec!["\u{21B5}"]));
++        assert_eq!(pc_labels(&maps[0], &[C::B]),Some(vec!["\u{232B}"]));
 +        use_extra_keys(maps);
 +        let original=fixtures::icon_movie(&fixtures::known_icons());
 +        let fonts=font::Fonts::open();
@@ -285,10 +282,10 @@ index 65fc9c1..a210429 100644
      fn gameplay_caps_follow_confirmed_bindings_and_leave_other_icons_alone() {
          use super::{KeyCapLayout, cap_number, cap_probe};
 diff --git a/crates/larp-game/src/prompts/hook.rs b/crates/larp-game/src/prompts/hook.rs
-index f9f74a2..5a67d04 100644
+index e560f0d..49f8d48 100644
 --- a/crates/larp-game/src/prompts/hook.rs
 +++ b/crates/larp-game/src/prompts/hook.rs
-@@ -501,7 +501,7 @@ fn combined(
+@@ -562,7 +562,7 @@ fn combined(
          }
          let glyph = |character| fonts.get_or_init(Fonts::open).glyph(character);
          super::draw_key_caps(original, &glyph, &|controls| {
@@ -297,10 +294,10 @@ index f9f74a2..5a67d04 100644
          }).ok()
      });
      let (movie, exported) = match with_alternates(base_movie, looks, driving.as_deref()) {
-@@ -706,7 +706,27 @@ fn redirected(name: &[u8]) -> Option<&'static [u8]> {
-     }
-     if let Some(number) = super::cap_number(name) {
-         let marker = match pick() {
+@@ -773,7 +773,27 @@ fn redirected(name: &[u8]) -> Option<&'static [u8]> {
+         let picked = pick();
+         note_live_probe(picked);
+         let marker = match picked {
 -            Some(Style::KeyCaps) => super::KeyCapLayout(super::KEY_CAPS.load(Ordering::Relaxed)).marker(number),
 +            Some(Style::KeyCaps) => {
 +                let context=super::EXTRA_MODE.load(Ordering::Relaxed);
@@ -326,7 +323,7 @@ index f9f74a2..5a67d04 100644
              controller => look_index(controller),
          };
          return Some(LOOK_MARKERS[marker]);
-@@ -802,6 +822,36 @@ mod tests {
+@@ -869,6 +889,36 @@ mod tests {
          UiString(block.as_ptr().addr())
      }
  
@@ -562,7 +559,7 @@ index 0000000..0a6fc75
 +    }
 +}
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 3c18320..28b994c 100644
+index 72c6fe8..4355bed 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -26,6 +26,7 @@ use crate::hostmem::Pool;
@@ -573,7 +570,7 @@ index 3c18320..28b994c 100644
  mod hitch_detail;
  mod sweepfree;
  mod vblanks;
-@@ -21948,7 +21949,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
+@@ -22023,7 +22024,7 @@ fn swap_chain_flags() -> DXGI_SWAP_CHAIN_FLAG {
  
  /// The flags of a present at interval 0 ([`TEARING`]).
  pub(crate) fn present_flags() -> DXGI_PRESENT {
@@ -582,7 +579,7 @@ index 3c18320..28b994c 100644
  }
  
  /// Whether explicit VSync (`LARP_VSYNC=1`) was requested.
-@@ -22129,6 +22130,7 @@ fn present_max_inflight_waits_for_oldest_unfinished_flight_in_reused_slots() {
+@@ -22204,6 +22205,7 @@ fn present_max_inflight_waits_for_oldest_unfinished_flight_in_reused_slots() {
  }
  
  struct Presenter {
@@ -590,18 +587,20 @@ index 3c18320..28b994c 100644
      swap_chain: IDXGISwapChain3,
      width: u32,
      height: u32,
-@@ -22965,6 +22967,10 @@ impl Host {
+@@ -23050,6 +23052,12 @@ impl Host {
                  return None;
              }
          }
 +        let mut fullscreen = std::mem::take(&mut p.fullscreen);
-+        let usable=fullscreen.update(p);
-+        p.fullscreen=fullscreen;
-+        if !usable {return None}
++        let usable = fullscreen.update(p);
++        p.fullscreen = fullscreen;
++        if !usable {
++            return None;
++        }
          if (p.width, p.height, p.format) != (width, height, format) {
+             gate = None;
              // Presents sent ahead hold back buffers until they have run.
-             settle_now(WHY_SYNC);
-@@ -23007,6 +23013,7 @@ impl Host {
+@@ -23093,6 +23101,7 @@ impl Host {
                  }
                  Err(e) => {
                      tracing::warn!(error = %e, width, height, "swap chain: not resized");
@@ -609,20 +608,19 @@ index 3c18320..28b994c 100644
                      return None;
                  }
              }
-@@ -23196,7 +23203,11 @@ impl Host {
+@@ -23282,7 +23291,10 @@ impl Host {
+             {
                  let _zone = larp_tracy::zone!("swap chain Present");
-                 let called = std::time::Instant::now();
                  #[cfg(windows)]
 -                leave_dxgi_fullscreen(&p.swap_chain);
-+                // Only recover unintended exclusive transitions. The F10 monitor
-+                // owns focus loss and restore while exclusive mode is requested.
-+                if !exclusive::requested() && !exclusive::switching() && !exclusive::active() {
++                // F10 owns intentional exclusive transitions, including Alt+Tab.
++                if !exclusive::requested() && !exclusive::switching() {
 +                    leave_dxgi_fullscreen(&p.swap_chain);
 +                }
-                 if xefg {
-                     crate::xefg::before_present();
-                 }
-@@ -23243,9 +23254,19 @@ impl Host {
+                 let (base, flags) = present_params();
+                 let held = present_vblanks(p.hwnd, base, flags, xefg);
+                 let sync_interval = vblanks::effective_sync(base, held);
+@@ -23338,9 +23350,19 @@ impl Host {
          height: u32,
          format: DXGI_FORMAT,
      ) -> windows::core::Result<Presenter> {
@@ -645,22 +643,23 @@ index 3c18320..28b994c 100644
          };
          self.log_video_memory("right before the swap chain is made");
          // SAFETY: plain object creation for our window.
-@@ -23358,14 +23379,28 @@ impl Host {
+@@ -23453,15 +23475,29 @@ impl Host {
                  (u64::from(width) << 32) | u64::from(height),
                  Ordering::Release,
              );
 +            let copy = self.new_list()?;
 +            copy.close();
+             crate::windowplace::begin(hwnd, is_borderless(hwnd));
              SHOWN_IN.store(hwnd.0 as usize, Ordering::Release);
-+            if pending.0.is_some(){
-+                DISPLAY_SOURCE.store(original.map_or(0,|h|h.0 as usize),Ordering::Release);
-+                if let Err(e)=PostMessageW(Some(hwnd),WM_APP_DISPLAY_READY,WPARAM(0),LPARAM(0)){
-+                    SHOWN_IN.store(0,Ordering::Release);
++            if pending.0.is_some() {
++                DISPLAY_SOURCE.store(original.map_or(0, |h| h.0 as usize), Ordering::Release);
++                if let Err(e) = PostMessageW(Some(hwnd), WM_APP_DISPLAY_READY, WPARAM(0), LPARAM(0)) {
++                    SHOWN_IN.store(0, Ordering::Release);
++                    DISPLAY_SOURCE.store(0, Ordering::Release);
 +                    return Err(e);
 +                }
-+                pending.0=None;
-+                tracing::info!(owner=GetWindowThreadProcessId(hwnd,None),
-+                    "display: independent presentation window thread");
++                pending.0 = None;
++                tracing::info!(owner=GetWindowThreadProcessId(hwnd,None), "display: independent presentation window thread");
 +            }
              // Apply startup window mode asynchronously via PostMessageW to the
              // window thread so we never deadlock the Win32 message loop from
@@ -669,13 +668,13 @@ index 3c18320..28b994c 100644
              let asked = DISPLAY_ASKED.load(Ordering::Acquire);
              let env_mode = std::env::var("LARP_DISPLAY_MODE").ok();
 -            if startup_borderless(asked, env_mode.as_deref()) {
-+            let borderless=startup_borderless(asked, env_mode.as_deref());
++            let borderless = startup_borderless(asked, env_mode.as_deref());
 +            exclusive::startup(borderless);
 +            if borderless {
                  let _ = PostMessageW(
                      Some(hwnd),
                      WM_APP_BORDERLESS,
-@@ -23376,8 +23411,6 @@ impl Host {
+@@ -23472,8 +23508,6 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -684,7 +683,7 @@ index 3c18320..28b994c 100644
              tracing::info!(
                  width,
                  height,
-@@ -23389,6 +23422,7 @@ impl Host {
+@@ -23485,6 +23519,7 @@ impl Host {
              );
              self.log_video_memory("right after the swap chain is made");
              Ok(Presenter {
@@ -692,7 +691,7 @@ index 3c18320..28b994c 100644
                  swap_chain,
                  width,
                  height,
-@@ -23688,6 +23722,7 @@ pub(crate) fn last_present_accepted() -> bool {
+@@ -23784,6 +23819,7 @@ pub(crate) fn last_present_accepted() -> bool {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -700,7 +699,7 @@ index 3c18320..28b994c 100644
      LAST_PRESENT_ACCEPTED.store(result.0 == 0, Ordering::Relaxed);
      record_present(result, crate::overlay::perf::presented);
  }
-@@ -24832,13 +24867,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
+@@ -25008,13 +25044,68 @@ pub fn window_input(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lp
      WINDOW_INPUT.get().and_then(|f| f(hwnd, message, wparam, lparam))
  }
  
@@ -772,7 +771,7 @@ index 3c18320..28b994c 100644
              let ok = made.is_ok();
              let _ = sender.send(made.map(|h| h.0 as usize));
              if ok {
-@@ -24858,6 +24948,31 @@ extern "system" fn window_proc(
+@@ -25034,6 +25125,31 @@ extern "system" fn window_proc(
      wparam: WPARAM,
      lparam: LPARAM,
  ) -> LRESULT {
@@ -804,7 +803,7 @@ index 3c18320..28b994c 100644
      if closes_game_window(hwnd.0, message, wparam.0)
          && let Some(end) = ON_WINDOW_GONE.get()
      {
-@@ -24903,6 +25018,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
+@@ -25079,6 +25195,7 @@ fn startup_borderless(asked: u8, env_mode: Option<&str>) -> bool {
  /// exists it is remembered for startup; after, it switches live on the
  /// window's own thread.
  pub fn ask_display_mode(borderless: bool) {
@@ -812,7 +811,7 @@ index 3c18320..28b994c 100644
      let asked = if borderless { ASKED_BORDERLESS } else { ASKED_WINDOWED };
      DISPLAY_ASKED.store(asked, Ordering::Release);
      let hwnd = SHOWN_IN.load(Ordering::Acquire);
-@@ -24921,6 +25037,7 @@ pub fn ask_display_mode(borderless: bool) {
+@@ -25097,6 +25214,7 @@ pub fn ask_display_mode(borderless: bool) {
  
  /// Current live window mode string for the in-game settings menu.
  pub fn display_mode_status() -> String {
@@ -820,22 +819,29 @@ index 3c18320..28b994c 100644
      if SHOWN_IN.load(Ordering::Acquire) == 0 {
          return String::new();
      }
-@@ -24945,6 +25062,14 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -25121,6 +25239,21 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
      if shown != 0 && hwnd as usize == shown && matches!(message, WM_ACTIVATE | WM_SIZE) {
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
-+    if message==exclusive::WM_EXCLUSIVE && hwnd as usize==shown {
-+        exclusive::dispatch(HWND(hwnd),wparam);
++    if message == exclusive::WM_EXCLUSIVE && hwnd as usize == shown {
++        exclusive::dispatch(HWND(hwnd), wparam);
 +        return true;
 +    }
 +    if hwnd as usize == shown && exclusive::switching() {
-+        if message==WM_APP_BORDERLESS {return true;}
-+        if matches!(message,WM_ACTIVATE|WM_SIZE|WM_DISPLAYCHANGE|WM_DPICHANGED|WM_WINDOWPOSCHANGED){return false}
++        if message == WM_APP_BORDERLESS {
++            return true;
++        }
++        if matches!(message, WM_ACTIVATE | WM_SIZE | WM_DISPLAYCHANGE | WM_DPICHANGED | WM_WINDOWPOSCHANGED) {
++            if matches!(message, WM_DISPLAYCHANGE | WM_DPICHANGED | WM_WINDOWPOSCHANGED) {
++                crate::outputrate::display_changed();
++            }
++            return false;
++        }
 +    }
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
          if wparam == REFIT {
-             refit_borderless(HWND(hwnd));
-@@ -25085,6 +25210,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+             crate::windowplace::placing(HWND(hwnd), refit_borderless, is_borderless);
+@@ -25262,6 +25395,10 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          return false;
      }
      if message == WM_SYSKEYDOWN && lparam & REPEAT == 0 {
@@ -843,22 +849,23 @@ index 3c18320..28b994c 100644
 +            exclusive::cancel();
 +            return true;
 +        }
-         switch_borderless(HWND(hwnd));
+         crate::windowplace::placing(HWND(hwnd), switch_borderless, is_borderless);
      }
      true
-@@ -25110,6 +25239,11 @@ unsafe impl Send for Windowed {}
- static WINDOWED: Mutex<Option<Windowed>> = Mutex::new(None);
+@@ -25293,6 +25430,12 @@ fn is_borderless(hwnd: HWND) -> bool {
+ 
  /// Packed swapchain dimensions `(width << 32) | height` for borderless aspect fitting.
  static SWAPCHAIN_SIZE: AtomicU64 = AtomicU64::new(0);
 +
-+pub(crate) fn presentation_extent() -> [u32;2] {
-+    let size=SWAPCHAIN_SIZE.load(Ordering::Acquire);
-+    [(size>>32) as u32,size as u32]
++pub(crate) fn presentation_extent() -> [u32; 2] {
++    let size = SWAPCHAIN_SIZE.load(Ordering::Acquire);
++    [(size >> 32) as u32, size as u32]
 +}
++
  /// Full-monitor black backdrop window behind a letterboxed borderless game window.
  static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
  
-@@ -25472,8 +25606,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
+@@ -25655,8 +25798,8 @@ fn fit_borderless(hwnd: HWND) -> Option<Fit> {
      }
  }
  
@@ -869,27 +876,29 @@ index 3c18320..28b994c 100644
      // SAFETY: registers our class once and creates a window of it.
      unsafe {
          let instance = GetModuleHandleW(None)?;
-@@ -25493,13 +25627,17 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
-             bottom: height as i32,
+@@ -25677,13 +25820,19 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
          };
          AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false)?;
-+        let mut old=RECT::default();
-+        let (x,y)=if source.is_some_and(|s|GetWindowRect(s,&mut old).is_ok())&&old.left > -30000&&old.top > -30000 {
-+            (old.left,old.top)
-+        }else{(CW_USEDEFAULT,CW_USEDEFAULT)};
+         let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
+-        let (x, y, w, h) =
+-            crate::windowplace::restore_own(w, h).unwrap_or((CW_USEDEFAULT, CW_USEDEFAULT, w, h));
++        let (x, y, w, h) = crate::windowplace::restore_own(w, h).unwrap_or_else(|| {
++            let mut old = RECT::default();
++            if source.is_some_and(|s| GetWindowRect(s, &mut old).is_ok()) && old.left > -30000 && old.top > -30000 {
++                (old.left, old.top, w, h)
++            } else {
++                (CW_USEDEFAULT, CW_USEDEFAULT, w, h)
++            }
++        });
          CreateWindowExW(
              WINDOW_EX_STYLE(0),
              CLASS,
              w!("VODKA"),
 -            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
--            CW_USEDEFAULT,
--            CW_USEDEFAULT,
 +            WS_OVERLAPPEDWINDOW,
-+            x,
-+            y,
-             rect.right - rect.left,
-             rect.bottom - rect.top,
-             None,
+             x,
+             y,
+             w,
 diff --git a/crates/larp-gpu/src/host/exclusive.rs b/crates/larp-gpu/src/host/exclusive.rs
 new file mode 100644
 index 0000000..22bd0e3
@@ -1251,7 +1260,7 @@ index 0000000..22bd0e3
 +    }
 +}
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index 57deb21..8df2bc1 100644
+index 66b19d6..601ab41 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
 @@ -98,6 +98,8 @@ mod formatviews;
@@ -1297,10 +1306,10 @@ index 406490a..deb12d6 100644
  
  use std::sync::OnceLock;
 diff --git a/crates/larp-gpu/src/overlay/advisor.rs b/crates/larp-gpu/src/overlay/advisor.rs
-index 339901b..0f3dc01 100644
+index 34c40cf..96c18ab 100644
 --- a/crates/larp-gpu/src/overlay/advisor.rs
 +++ b/crates/larp-gpu/src/overlay/advisor.rs
-@@ -913,6 +913,51 @@ pub(super) fn panel_diagnosis(size: super::perf::Size) -> Option<Diagnosis> {
+@@ -914,6 +914,51 @@ pub(super) fn panel_diagnosis(size: super::perf::Size) -> Option<Diagnosis> {
      Some(diagnosis)
  }
  
@@ -1352,7 +1361,7 @@ index 339901b..0f3dc01 100644
  /// The settings menu redraws when the displayed limiter or alert status changes.
  pub fn generation() -> u64 {
      GENERATION.load(Ordering::Relaxed)
-@@ -1104,6 +1149,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -1105,6 +1150,7 @@ fn tick(now: Instant, fps: Option<f32>) {
      let mode = mode();
      let watched = super::menu_shown() || super::perf::panel_open();
      if mode == Mode::Off && !watched {
@@ -1360,7 +1369,7 @@ index 339901b..0f3dc01 100644
          publish(None);
          let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
          state.previous_cap = None;
-@@ -1114,6 +1160,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -1115,6 +1161,7 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      let sample = gather(fps);
@@ -1368,7 +1377,7 @@ index 339901b..0f3dc01 100644
      let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
      let diagnosis = live_diagnosis(&sample, &mut state.previous_cap);
      publish(Some(diagnosis));
-@@ -1126,7 +1173,12 @@ fn tick(now: Instant, fps: Option<f32>) {
+@@ -1127,7 +1174,12 @@ fn tick(now: Instant, fps: Option<f32>) {
          return;
      }
      match &banner {
@@ -1843,7 +1852,7 @@ index 0000000..fae669d
 +    }
 +}
 diff --git a/crates/larp-gpu/src/overlay/perf.rs b/crates/larp-gpu/src/overlay/perf.rs
-index 3abf87c..70870d3 100644
+index acef3e4..67fa6b1 100644
 --- a/crates/larp-gpu/src/overlay/perf.rs
 +++ b/crates/larp-gpu/src/overlay/perf.rs
 @@ -33,9 +33,27 @@ impl Size {
@@ -1954,7 +1963,7 @@ index 3abf87c..70870d3 100644
                  work.spare = Some(figures);
 @@ -585,12 +623,12 @@ mod sampler {
      /// path). Hidden, this is a counter add and one atomic read.
-     pub(crate) fn frame() {
+     pub(crate) fn frame(now: Instant) {
          advisor::frame();
 -        if Size::of(toggles()) == Size::Off {
 +        if Size::for_session(toggles()) == Size::Off {
@@ -1966,8 +1975,8 @@ index 3abf87c..70870d3 100644
 +        if Size::for_session(t) == Size::Off {
              return;
          }
-         let now = Instant::now();
-@@ -700,11 +738,11 @@ mod sampler {
+         if held.as_ref().is_none_or(|s| s.toggles != t) {
+@@ -699,11 +737,11 @@ mod sampler {
          }
  
          fn view(&self) -> PerfView {
@@ -1981,7 +1990,7 @@ index 3abf87c..70870d3 100644
              let rate = self.rate();
              PerfView {
                  version: overlay::version().into(),
-@@ -831,6 +869,17 @@ mod sampler {
+@@ -830,6 +868,17 @@ mod sampler {
              let t4 = TOGGLES.load(Ordering::Acquire);
              assert!(t4 > t3);
              assert!(lock().is_none());
@@ -1999,7 +2008,7 @@ index 3abf87c..70870d3 100644
          }
  
          #[test]
-@@ -903,7 +952,7 @@ mod sampler {
+@@ -902,7 +951,7 @@ mod sampler {
              s.times.extend((1..=120).map(|n| n as f32));
              let compact = s.view();
              assert_eq!(compact.frames_ms, (1..=120).map(|n| n as f32).collect::<Vec<_>>());
@@ -2008,7 +2017,7 @@ index 3abf87c..70870d3 100644
              let expanded = s.view();
              assert!(expanded.full.is_some());
              assert_eq!(expanded.lows, view.lows);
-@@ -918,7 +967,7 @@ mod sampler {
+@@ -917,7 +966,7 @@ mod sampler {
              let fsr = FrameGen { each: 1, running: Some(Generator::Fsr), ..off };
              let xess = FrameGen { xess: Some(2), ..dlss };
              for size in [Size::Simple, Size::Full] {
@@ -2017,7 +2026,7 @@ index 3abf87c..70870d3 100644
                  s.minute.extend([10.0; 100]);
                  s.presents.push_back((at, 1000));
                  assert!(s.view_with(dlss, None).frame_generation.is_none());
-@@ -967,7 +1016,7 @@ mod sampler {
+@@ -966,7 +1015,7 @@ mod sampler {
              ] {
                  assert!(s.view_with(fg, Some(memory)).limiter.unwrap().urgent);
              }
@@ -2085,10 +2094,10 @@ index c0ed7fe..57bda5b 100644
                  crate::overlay::hide_top();
              }
 diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
-index bb2f72c..b2ca443 100644
+index 7146282..5722876 100644
 --- a/crates/larp-hle/src/modules/gameinput.rs
 +++ b/crates/larp-hle/src/modules/gameinput.rs
-@@ -407,7 +407,7 @@ pub(crate) fn set_first_person_key(vk: u8) {
+@@ -759,7 +759,7 @@ pub(crate) fn set_first_person_key(vk: u8) {
  }
  
  pub(crate) fn shortcut(vk: u8) -> bool {
@@ -2097,7 +2106,7 @@ index bb2f72c..b2ca443 100644
  }
  
  pub(crate) fn is_perf_key(vk: u8) -> bool {
-@@ -687,7 +687,9 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
+@@ -1039,7 +1039,9 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
  // Require both buttons on one routed pad. Report the held action just like
  // F10 so the menu owns the rising edge and the hold after closing.
  fn menu_chord(pads: &[Option<PadState>; PADS], hid: Option<PadState>) -> bool {
@@ -2108,7 +2117,7 @@ index bb2f72c..b2ca443 100644
  }
  
  pub(crate) fn is_alt(vk: u8) -> bool {
-@@ -699,9 +701,15 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
+@@ -1051,9 +1053,15 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
      use crate::settings as menu;
      // Leave Alt+F4 to the window even if F4 opens settings.
      let alt = keys.iter().any(|k| is_alt(k.virtual_key));
@@ -2126,7 +2135,7 @@ index bb2f72c..b2ca443 100644
          (FIRST_PERSON_KEY.load(Ordering::Relaxed), menu::FIRST_PERSON),
          (0x26, menu::UP),
          (0x28, menu::DOWN),
-@@ -747,6 +755,9 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
+@@ -1099,6 +1107,9 @@ fn menu_held(pad: &PadState, keys: &[KeyState], back: u32, chord: bool) -> u32 {
      }
      held |= TAB.get().unwrap_or_default();
      held |= BUTTONS.iter().filter(|(bit, _)| pad.buttons & bit != 0).fold(0, |all, (_, action)| all | action);
@@ -2136,7 +2145,7 @@ index bb2f72c..b2ca443 100644
      // The left stick as a d-pad.
      for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT)] {
          if on {
-@@ -790,6 +801,19 @@ fn menu_page_and_reset_shortcuts() {
+@@ -1142,6 +1153,19 @@ fn menu_page_and_reset_shortcuts() {
      assert_eq!(held(X, &[]), RESET);
  }
  
@@ -2156,7 +2165,7 @@ index bb2f72c..b2ca443 100644
  #[test]
  fn view_and_menu_have_the_same_toggle_edges_as_f10() {
      use crate::settings::TOGGLE;
-@@ -902,7 +926,7 @@ fn filter_menu_input(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, cl
+@@ -1254,7 +1278,7 @@ fn filter_menu_input(pad: &mut PadState, keys: &mut Vec<KeyState>, back: u32, cl
      keys.retain(|key| key.virtual_key != FIRST_PERSON_KEY.load(Ordering::Relaxed) && !mnk::closing_key(key.virtual_key, closing));
      let mut pad_block = if back != 0 && back & !closing == 0 { B } else { 0 };
      if chord && closing & crate::settings::TOGGLE != 0 {
@@ -2165,7 +2174,7 @@ index bb2f72c..b2ca443 100644
      }
      pad.buttons &= !pad_block;
      pad_block
-@@ -960,6 +984,10 @@ fn closing_menu_filters_only_continuous_closing_inputs() {
+@@ -1314,6 +1338,10 @@ fn closing_menu_filters_only_continuous_closing_inputs() {
      let blocked = filter_menu_input(&mut pad, &mut Vec::new(), PAD_BACK, TOGGLE, true);
      assert_eq!(blocked, VIEW | MENU);
      assert_eq!(pad.buttons, A | B);
@@ -2176,135 +2185,7 @@ index bb2f72c..b2ca443 100644
  }
  
  /// A virtual Xbox pad may translate A to B or to a trigger (#309). Keep
-@@ -1421,6 +1449,66 @@ fn aircraft_pad_in_context(pad: PadState, keys: &[KeyState], wheel_open: bool) -
-         && (wheel_open || native_actions::right_stick_context(|| Seat::AircraftPilot) != native_actions::StickContext::Minigame)
- }
- 
-+// Prompt changes follow new input, independent of the continuous readings
-+// used by the game. A held key, stick drift or repeated pad poll is not a press.
-+#[derive(Default)]
-+struct PromptActivity {
-+    keys: [u64; 4],
-+    pads: [PadState; PADS + 1],
-+}
-+
-+impl PromptActivity {
-+    fn sample(&mut self, keys: &[KeyState], pads: &[Option<PadState>; PADS],
-+              ps: &[bool; PADS], hid: Option<PadState>, native: bool) -> Option<LastInput> {
-+        let mut next = [0u64; 4];
-+        for key in keys {
-+            let vk = key.virtual_key as usize;
-+            next[vk / 64] |= 1 << (vk % 64);
-+        }
-+        let key_press = next.iter().zip(self.keys).any(|(now, old)| now & !old != 0);
-+        self.keys = next;
-+        let mut detected = None;
-+        for (i, old) in self.pads.iter_mut().enumerate() {
-+            let pad = if i == PADS { hid } else if native { None } else { pads[i] }.unwrap_or_default();
-+            let axes = |p: PadState| [p.left_trigger,p.right_trigger,p.left_x,p.left_y,p.right_x,p.right_y];
-+            let moved = axes(pad).into_iter().zip(axes(*old)).any(|(a,b)|
-+                a.abs() > 0.25 && (b.abs() <= 0.25 || (a-b).abs() >= 0.12));
-+            if pad.buttons & !old.buttons != 0 || moved {
-+                detected = Some(if i == PADS || ps[i] { LastInput::PlayStationPad } else { LastInput::Pad });
-+            }
-+            *old = pad;
-+        }
-+        // Preserve the upstream tie-break before sensitivity changes the axes.
-+        // A fresh key still wins over a held, stationary pad on the next poll.
-+        detected.or_else(|| key_press.then_some(LastInput::KeyboardMouse))
-+    }
-+}
-+
-+#[test]
-+fn last_new_input_wins_over_held_buttons_and_idle_pads() {
-+    use LastInput::*;
-+    let mut changes = PromptActivity::default();
-+    let mut pads = [None; PADS];
-+    let ps = [false, true, false, false];
-+    let key = [KeyState {virtual_key:b'W', ..Default::default()}];
-+    let xbox = PadState {buttons:A, ..Default::default()};
-+    pads[0] = Some(PadState {left_x:1.0,..Default::default()});
-+    assert_eq!(PromptActivity::default().sample(&key,&pads,&ps,None,false),Some(Pad));
-+    pads[0] = Some(PadState {left_x:0.19,..Default::default()});
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(KeyboardMouse));
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),None);
-+    pads[0] = Some(xbox);
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(Pad));
-+    assert_eq!(changes.sample(&[],&pads,&ps,None,false),None);
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(KeyboardMouse));
-+    pads[1] = Some(xbox);
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(PlayStationPad));
-+    pads[0] = Some(PadState {buttons:A|B,..xbox});
-+    assert_eq!(changes.sample(&key,&pads,&ps,None,false),Some(Pad));
-+    assert_eq!(changes.sample(&[],&pads,&ps,Some(xbox),true),Some(PlayStationPad));
-+    assert_eq!(changes.sample(&key,&pads,&ps,Some(xbox),true),Some(KeyboardMouse));
-+}
-+
- fn host_activity(pads: &[Option<PadState>; PADS], ps_slots: &[bool; PADS]) -> Option<LastInput> {
-     let mut activity = None;
-     for (pad, &is_ps) in pads.iter().zip(ps_slots) {
-@@ -2286,13 +2374,14 @@ impl Hub {
-         larp_gpu::queue::on_present(stats::presented);
-         let mut auto = AutoHid::default();
-         let mut reports = Vec::new();
--        hub.poll(&mut auto, &mut reports);
-+        let mut inputs = PromptActivity::default();
-+        hub.poll(&mut auto, &mut reports, &mut inputs);
-         std::thread::spawn(move || {
-             larp_tracy::thread_name("gameinput: poll");
-             super::placement::title_thread();
-             loop {
-                 std::thread::sleep(POLL);
--                hub.poll(&mut auto, &mut reports);
-+                hub.poll(&mut auto, &mut reports, &mut inputs);
-             }
-         });
-         std::thread::spawn(move || {
-@@ -2335,14 +2424,20 @@ impl Hub {
-     }
- 
-     /// Reads the host once; device callbacks run on the calling thread.
--    fn poll(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>) {
--        self.poll_with_gameplay(auto, reports, crate::mouselook::pad_gameplay);
-+    fn poll(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, inputs: &mut PromptActivity) {
-+        self.poll_inputs(auto, reports, inputs, crate::mouselook::pad_gameplay);
-+    }
-+
-+    #[cfg(test)]
-+    fn poll_with_gameplay(&self, auto: &mut AutoHid, reports: &mut Vec<(u64, PadState)>, gameplay: impl FnOnce() -> bool) {
-+        self.poll_inputs(auto, reports, &mut PromptActivity::default(), gameplay);
-     }
- 
--    fn poll_with_gameplay(
-+    fn poll_inputs(
-         &self,
-         auto: &mut AutoHid,
-         reports: &mut Vec<(u64, PadState)>,
-+        inputs: &mut PromptActivity,
-         gameplay: impl FnOnce() -> bool,
-     ) {
-         stats::poll_begins();
-@@ -2376,12 +2471,17 @@ impl Hub {
-         }
-         let activity = host_activity(&pads, &ps_slots);
-         let physical_zero = pads[0];
--        pads[0] = scripted;
-         let mut hid = reports.first().copied();
-         let hid_ps_pad = hid.map(|(_, pad)| pad);
-+        // Read physical input before script injection, aircraft action routing and sensitivity shaping.
-+        if let Some(input) = inputs.sample(
-+            &keys, &pads, &ps_slots, hid_ps_pad, mode == playstation::Mode::Native && hid_ps_pad.is_some(),
-+        ) {
-+            note_input(input);
-+        }
-+        pads[0] = scripted;
-         let activity = select_host_pads(mode, &mut pads, activity, hid_ps_pad);
-         if let Some(input) = activity {
--            note_input(input);
-             menumouse::on_pad_activity();
-             if !HOST_PAD_USED.load(Ordering::Relaxed) {
-                 HOST_PAD_USED.store(true, Ordering::Relaxed);
-@@ -2397,16 +2497,13 @@ impl Hub {
+@@ -3120,7 +3148,7 @@ impl Hub {
          } else {
              Default::default()
          };
@@ -2313,44 +2194,8 @@ index bb2f72c..b2ca443 100644
          let was_open = mnk::menu_open();
          let (mut pad, keys, menu_block) = if !focused && crate::settings::suspend() {
              (None, Vec::new(), 0)
-         } else {
-             hotkeys_and_menu(host_pad, keys, back, chord)
-         };
--        // A full push at 25% no longer clears pressed()'s threshold. Use
--        // the original reading for prompt arbitration even with keys held.
--        let pad_pressed = pad.is_some_and(|p| p.pressed());
-         // F10 sees the original combined input. Route SDL, XInput and native
-         // PlayStation buttons individually before merging them with keyboard input.
-         let has_aircraft_buttons = host_pad.buttons & AIRCRAFT_STYLE_BUTTONS != 0;
-@@ -2434,7 +2531,7 @@ impl Hub {
-             larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
-             pad
-         });
--        let events = state.poll(&self.devices, pad, pad_pressed, keys);
-+        let events = state.poll(&self.devices, pad, keys);
-         drop(state);
-         if was_open != mnk::menu_open() {
-             // The look has now released or reclaimed the mouse, even if it hasn't moved.
-@@ -2486,7 +2583,6 @@ impl State {
-         &mut self,
-         devices: &[Device; DEVICES],
-         pad: Option<PadState>,
--        pad_pressed: bool,
-         keys: Vec<KeyState>,
-     ) -> Vec<Event> {
-         let now = now();
-@@ -2508,9 +2604,6 @@ impl State {
-             None if HOST_PAD_USED.load(Ordering::Relaxed) => (PadState::default(), false),
-             None => (fallback(&keys), false),
-         };
--        if !pad_pressed && (!keys.is_empty() || typed.pressed()) {
--            note_input(LastInput::KeyboardMouse);
--        }
-         // Compare the title's keys after F10 and pipeline filtering, before
-         // storing this poll. A retained virtual pad tap is not a new key.
-         let previous = match self.slots[KEYBOARD].history.back().map(|r| &r.value) {
 diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
-index 6b78102..b870620 100644
+index 831fc2c..d97c0c0 100644
 --- a/crates/larp-hle/src/modules/gameinput/mnk.rs
 +++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
 @@ -34,12 +34,24 @@ use crate::vehicle::{AutoCenterMode, Seat};
@@ -2432,7 +2277,7 @@ index 6b78102..b870620 100644
      }
  }
  
-@@ -1679,6 +1709,12 @@ fn fallback_base() -> Option<PathBuf> {
+@@ -1701,6 +1731,12 @@ fn fallback_base() -> Option<PathBuf> {
  fn configured_path() -> (PathBuf, bool) {
      let env_path = std::env::var_os("LARP_MNK_BINDINGS").map(PathBuf::from);
      let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
@@ -2445,7 +2290,7 @@ index 6b78102..b870620 100644
      resolve_bindings_path(env_path, exe_dir.as_deref(), fallback_base().as_deref())
  }
  
-@@ -1895,12 +1931,26 @@ fn watch_bindings() {
+@@ -1917,12 +1953,26 @@ fn watch_bindings() {
      }
  }
  
@@ -2473,7 +2318,7 @@ index 6b78102..b870620 100644
      let disk = previous.as_deref().unwrap_or(&raw);
      // Only expand the unchanged settings-only file that was loaded at boot.
      // An external editor may currently be writing a different, incomplete map.
-@@ -1915,7 +1965,8 @@ fn save_edit(edit: impl FnOnce(&str) -> Result<String, String>) -> Result<PathBu
+@@ -1937,7 +1987,8 @@ fn save_edit(edit: impl FnOnce(&str) -> Result<String, String>) -> Result<PathBu
      if previous.is_none() {
          ensure_parent(&live.path).map_err(|e| e.to_string())?;
      }
@@ -2483,7 +2328,7 @@ index 6b78102..b870620 100644
      live.publish(&mut raw, text, bindings);
      Ok(live.path.clone())
  }
-@@ -1977,6 +2028,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
+@@ -1999,6 +2050,7 @@ pub fn bound_keys() -> Vec<(larp_core::pad::PadControl, Vec<u8>)> {
          return Vec::new();
      };
      larp_game::prompts::use_driving_keys(driving_keys_of(&b));
@@ -2491,7 +2336,7 @@ index 6b78102..b870620 100644
      bound_keys_of(&b)
  }
  
-@@ -1999,6 +2051,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
+@@ -2021,6 +2073,30 @@ fn foot_caps(layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      KeyCapLayout::foot(|source| layout.source(source))
  }
  
@@ -2522,16 +2367,77 @@ index 6b78102..b870620 100644
  fn driving_caps(b: &Bindings, seat: Seat, layout: PadLayout) -> larp_game::prompts::KeyCapLayout {
      // Boats free the handbrake binding. If it becomes the first usable fire
      // key, reuse its prebuilt cap at the actual fire destination.
-@@ -2123,6 +2199,49 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
+@@ -2145,6 +2221,114 @@ pub(crate) fn bindings_path() -> Option<PathBuf> {
      store().map(|live| live.path.clone())
  }
  
 +pub(crate) fn bindings_revision() -> u64 { CONFIG_REV.load(Acquire) }
 +
++// Enabled belongs to this machine. Legacy profiles predate the optional
++// throttle ramp and must not silently switch it off when restoring key maps.
++fn profile_field(line: &str) -> Option<&'static str> {
++    let (key, _) = line.trim_start_matches('\u{feff}').split('#').next()?.split_once('=')?;
++    let key = key.trim();
++    if key.eq_ignore_ascii_case("Enabled") {
++        Some("Enabled")
++    } else if key.eq_ignore_ascii_case("GasRiseMs") || key.eq_ignore_ascii_case("gas_rise_ms") {
++        Some("GasRiseMs")
++    } else if key.eq_ignore_ascii_case("GasFallMs") || key.eq_ignore_ascii_case("gas_fall_ms") {
++        Some("GasFallMs")
++    } else {
++        None
++    }
++}
++
++fn portable_bindings(text: &str) -> String {
++    text.trim_start_matches('\u{feff}').split_inclusive('\n')
++        .filter(|line| profile_field(line) != Some("Enabled")).collect()
++}
++
++fn restore_bindings(local: &str, profile: &str) -> String {
++    let mut result = portable_bindings(profile);
++    for line in local.trim_start_matches('\u{feff}').lines() {
++        let Some(key) = profile_field(line) else { continue };
++        if key != "Enabled" && profile.lines().any(|entry| profile_field(entry) == Some(key)) {
++            continue;
++        }
++        if !result.is_empty() && !result.ends_with('\n') { result.push('\n'); }
++        result.push_str(line);
++        result.push('\n');
++    }
++    result
++}
++
++#[test]
++fn profiles_keep_keyboard_switch_local_and_retain_missing_gas_fields() {
++    let raw = "\u{feff}Enabled = 1 # local\r\nA = Enter\r\ngas_rise_ms = 680\r\nGasFallMs = 320\r\n";
++    let profile = portable_bindings(raw);
++    assert!(!profile.contains("Enabled"));
++    assert!(profile.contains("gas_rise_ms = 680"));
++    let old = "enabled = 0\nA = Space\n";
++    let restored = restore_bindings(raw, old);
++    assert!(restored.contains("Enabled = 1 # local"));
++    assert!(!restored.contains("enabled = 0"));
++    let b = parse_bindings(&restored, true).unwrap();
++    assert_eq!((b.vehicle.gas_rise_ms, b.vehicle.gas_fall_ms), (680, 320));
++    let new = restore_bindings(raw, "A = Space\nGasRiseMs = 0\ngas_fall_ms = 50");
++    let b = parse_bindings(&new, true).unwrap();
++    assert_eq!((b.vehicle.gas_rise_ms, b.vehicle.gas_fall_ms), (0, 50));
++    assert_eq!(restore_bindings("Enabled = 0", "Enabled = 1\nA = Enter\n"), "A = Enter\nEnabled = 0\n");
++    assert_eq!(restore_bindings("A = Space", old), "A = Space\n");
++    assert!(same_preset_keys(&profile, "Enabled = 0\r\nA = Enter\r\n"));
++    assert!(same_preset_keys("GasRiseMs=650\nA = Enter", "A = Enter"));
++    assert!(!same_preset_keys("GasRiseMs=650\nA = Enter", "A = Enter\ngas_rise_ms = 0"));
++}
++
 +pub(crate) fn preset_keys() -> Option<String> {
 +    let live = store()?;
 +    let raw = live.raw_text.lock().unwrap_or_else(|e| e.into_inner());
-+    Some(raw.clone())
++    if matches!(decode_bindings(&raw), Ok((_, false, _))) {
++        Some(portable_bindings(&with_default_keys(&raw)))
++    } else {
++        Some(portable_bindings(&raw))
++    }
 +}
 +
 +/// Snapshots can make the inferred layout flag explicit. Compare the effective
@@ -2540,16 +2446,19 @@ index 6b78102..b870620 100644
 +    fn entries(text: &str) -> impl Iterator<Item = &str> {
 +        text.trim_start_matches('\u{feff}').lines().filter_map(|line| {
 +            let code = line.split('#').next()?.trim();
-+            if code.is_empty() || code.split_once('=').is_some_and(|(key, _)|
++            if code.is_empty() || profile_field(code).is_some() || code.split_once('=').is_some_and(|(key, _)|
 +                key.trim().eq_ignore_ascii_case("AutoPadLayout") ||
 +                key.trim().eq_ignore_ascii_case("auto_pad_layout")) { return None; }
 +            Some(code)
 +        })
 +    }
 +    if before == after { return true; }
-+    entries(before).eq(entries(after)) &&
-+        matches!((parse_bindings(before, true), parse_bindings(after, true)),
-+            (Ok(a), Ok(b)) if a.auto_pad_layout == b.auto_pad_layout)
++    let after = restore_bindings(before, after);
++    entries(before).eq(entries(&after)) &&
++        matches!((parse_bindings(before, true), parse_bindings(&after, true)),
++            (Ok(a), Ok(b)) if a.auto_pad_layout == b.auto_pad_layout
++                && a.vehicle.gas_rise_ms == b.vehicle.gas_rise_ms
++                && a.vehicle.gas_fall_ms == b.vehicle.gas_fall_ms)
 +}
 +
 +#[test]
@@ -2563,16 +2472,17 @@ index 6b78102..b870620 100644
 +
 +pub(crate) fn load_preset_keys(before: &str, after: &str) -> Result<(), String> {
 +    save_edit(|current| {
-+        if current != before { return Err("bindings changed during load".into()); }
-+        parse_bindings(after, true)?;
-+        Ok(after.to_owned())
++        if portable_bindings(current) != before { return Err("bindings changed during load".into()); }
++        let restored = restore_bindings(current, after);
++        parse_bindings(&restored, true)?;
++        Ok(restored)
 +    }).map(|_| ())
 +}
 +
  pub(crate) fn aim_sensitivity() -> f32 {
      load_bindings()
          .and_then(|b| b.aim.sensitivity)
-@@ -3025,7 +3144,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -3183,7 +3367,11 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
      let now = Instant::now();
      static START: OnceLock<Instant> = OnceLock::new();
      let ms = now.duration_since(*START.get_or_init(|| now)).as_millis() as u64;
@@ -2585,7 +2495,7 @@ index 6b78102..b870620 100644
      let held = |vk: u8| match vk {
          _ if ui != UiMode::None && (is_mouse_button(vk) || vk == WHEEL_UP || vk == WHEEL_DOWN) => false,
          WHEEL_UP | WHEEL_DOWN => wheel_key == Some(vk),
-@@ -3164,13 +3287,37 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+@@ -3320,13 +3508,37 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
          larp_game::prompts::KeyCapLayout::default()
      };
      caps.show();
@@ -2617,16 +2527,16 @@ index 6b78102..b870620 100644
          gameplay_controls.blocked_triggers = m.triggers.held_over;
      }
      let walk_held = b.walk != 0 && held(b.walk);
-     let mut pad = eval_pad(
+     let mut pad = eval_pad_at(
          b,
 -        held,
 +        |vk| held(vk) && !radio_consumes(radio, vk),
          keys,
          seat,
          cinematic,
-@@ -3181,11 +3328,35 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
-         m.stick,
-         gameplay_controls,
+@@ -3339,11 +3551,35 @@ pub(super) fn sample(keys: &[KeyState], taps: &mut Taps) -> Option<Sample> {
+         &mut m.gas,
+         now,
      );
 +    if radio {
 +        pad.buttons |= radio_buttons(held);
@@ -2635,7 +2545,7 @@ index 6b78102..b870620 100644
 +        }
 +    }
      walk_stick(&mut pad, b, foot_gameplay, context, rs_mouse_held, walk_held);
-     Some(m.triggers.finish(pad, on_foot && !unlocked))
+     Some(m.finish_sample(pad, on_foot && !unlocked))
  }
  
  
@@ -2660,7 +2570,7 @@ index 6b78102..b870620 100644
  /// Slow walk: while `Walk` is held in on-foot gameplay, push the left stick
  /// only part way (`WalkScale`). Vehicles, aircraft, menus, minigames, the
  /// radio and the mouse right-stick hold keep the full stick.
-@@ -3219,6 +3390,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
+@@ -3377,6 +3613,14 @@ fn key_held(keys: &[KeyState], vk: u8) -> bool {
      keys.iter().any(|k| sides.contains(&k.virtual_key))
  }
  
@@ -2675,7 +2585,7 @@ index 6b78102..b870620 100644
  /// A sprint click starts this long after the player starts moving (the
  /// stick already pushed when the game sees it in), and holds this long.
  const SPRINT_DELAY: Duration = Duration::from_millis(60);
-@@ -3586,7 +3765,7 @@ fn sync_menu_cursor(hwnd: HWND) {
+@@ -3758,7 +4002,7 @@ fn sync_menu_cursor(hwnd: HWND) {
              kb::ReleaseCapture();
          }
          let mouse = crate::mouselook::truekeys_mouse();
@@ -2684,7 +2594,7 @@ index 6b78102..b870620 100644
              child = create_menu_child(hwnd);
          }
          if !child.is_null() {
-@@ -3634,6 +3813,12 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
+@@ -3806,6 +4050,12 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
              menu_arrow();
              return Some(1);
          }
@@ -2697,7 +2607,7 @@ index 6b78102..b870620 100644
          wm::WM_MOUSEMOVE | wm::WM_MOUSEWHEEL => pointer::window_message(hwnd, message, wparam, lparam),
          wm::WM_MOUSEHWHEEL => {}
          _ => {
-@@ -3643,7 +3828,7 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
+@@ -3815,7 +4065,7 @@ fn settings_message(hwnd: HWND, message: u32, wparam: usize, lparam: isize) -> O
              } else {
                  SWALLOWED.fetch_and(!(1 << vk), Relaxed);
              }
@@ -2706,7 +2616,7 @@ index 6b78102..b870620 100644
                  pointer::window_message(hwnd, message, wparam, lparam);
              }
              // A handled X button message returns TRUE.
-@@ -4294,6 +4479,69 @@ pub(crate) mod tests {
+@@ -4500,6 +4750,69 @@ pub(crate) mod tests {
          .expect("stock bindings parse")
      }
  
@@ -2777,7 +2687,7 @@ index 6b78102..b870620 100644
      fn radio_skips_automatic_stick_routes_but_keeps_manual_control() {
          for wheel in [false, true] {
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
-index ef287c9..405d8c2 100644
+index eafd2fd..7947bc5 100644
 --- a/crates/larp-hle/src/settings.rs
 +++ b/crates/larp-hle/src/settings.rs
 @@ -28,6 +28,8 @@
@@ -2789,7 +2699,7 @@ index ef287c9..405d8c2 100644
  pub(crate) use menu::cycle_overlay;
  mod panels;
  
-@@ -553,7 +555,13 @@ fn ours(def: &Setting, value: Option<f64>) {
+@@ -561,7 +563,13 @@ fn ours(def: &Setting, value: Option<f64>) {
          Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
          Target::ColorFilter => larp_gpu::color_filter::ask(value),
          Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
@@ -2997,14 +2907,15 @@ index 0000000..98f1460
 +    }
 +}
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 3617eee..90a6c8a 100644
+index bebbc8d..f0ec593 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
-@@ -2,6 +2,16 @@
+@@ -2,6 +2,17 @@
  //! Keyboard, pad and pointer all operate on the same selected catalog item.
  
  mod catalog;
 +pub(crate) mod modern;
++mod desktop_pad;
 +mod presets;
 +mod ru;
 +use super::Pick;
@@ -3017,7 +2928,7 @@ index 3617eee..90a6c8a 100644
  mod change;
  mod controls;
  mod framegen;
-@@ -90,6 +100,7 @@ struct Pending {
+@@ -105,6 +116,7 @@ struct Pending {
  
  #[derive(Default)]
  pub(super) struct Menu {
@@ -3025,12 +2936,20 @@ index 3617eee..90a6c8a 100644
      open: bool,
      page: usize,
      positions: [Position; Tab::ALL.len()],
-@@ -208,14 +219,19 @@ pub(crate) fn cycle_overlay() {
+@@ -231,15 +243,26 @@ fn act(s: &mut State, action: Action, now: Instant) -> bool {
+ pub(crate) fn cycle_overlay() {
      use larp_gpu::overlay::perf::{self, Size};
      let mut guard = super::state();
-     let flushed = guard.as_mut().is_some_and(change::flush);
+-    let flushed = guard.as_mut().is_some_and(change::flush);
 -    let next = Size::of(perf::size() as u32 + 1);
 -    perf::set_size(next);
++    let flushed = guard.as_mut().is_some_and(|s| {
++        if presets::linked() && let Err(e) = presets::read_live(s) {
++            tracing::warn!(%e, "F9: could not refresh shared settings; only changing the current session");
++            return false;
++        }
++        change::flush(s)
++    });
 +    let next = perf::cycle_size();
      let Some(s) = guard.as_mut() else { return };
      if flushed && let Some(index) = s.opts.iter().position(|o| o.def.key == "perf_overlay" && o.env.is_none()) {
@@ -3048,7 +2967,7 @@ index 3617eee..90a6c8a 100644
      if s.menu.open {
          view::refresh(s, Instant::now(), true);
      }
-@@ -234,3 +250,33 @@ pub(crate) fn first_binding_row() -> usize {
+@@ -258,3 +281,34 @@ pub(crate) fn first_binding_row() -> usize {
      catalog::groups(Tab::KeyBindings).iter().flat_map(|g| g.items)
          .position(|&item| item == Item::Control(Id::Bind(0))).unwrap()
  }
@@ -3079,15 +2998,16 @@ index 3617eee..90a6c8a 100644
 +    }
 +    rows.push(ControlRow::AircraftBumperYaw);
 +    rows.push(ControlRow::AircraftTenkeyless);
++    rows.push(ControlRow::GasRamp);
 +    rows.push(ControlRow::ResetDefaults);
 +    rows
 +}
 diff --git a/crates/larp-hle/src/settings/menu/change.rs b/crates/larp-hle/src/settings/menu/change.rs
-index b2e5b50..13f5e57 100644
+index bb8286e..9174c03 100644
 --- a/crates/larp-hle/src/settings/menu/change.rs
 +++ b/crates/larp-hle/src/settings/menu/change.rs
-@@ -27,7 +27,7 @@ pub(super) fn default_value(s: &State, opt: &Opt) -> Option<f64> {
-     }
+@@ -69,7 +69,7 @@ pub(super) fn default_text(opt: &Opt) -> String {
+     crate::settings::layer_default(opt.def).map_or_else(|| "Game".into(), catalog::capital)
  }
  
 -fn hidden(def: &Setting, index: usize) -> bool {
@@ -3095,7 +3015,7 @@ index b2e5b50..13f5e57 100644
      def.target == Target::UpscalerScale && def.choices[index].value == 1.0 && !larp_gpu::dlss::native_available()
  }
  
-@@ -88,12 +88,12 @@ impl Steps {
+@@ -133,12 +133,12 @@ impl Steps {
  }
  
  fn shortcut_conflict(def: &Setting, value: Option<f64>) -> bool {
@@ -3110,7 +3030,16 @@ index b2e5b50..13f5e57 100644
          || (vk != 0x79 && mnk::uses_key(vk)))
  }
  
-@@ -221,6 +221,12 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+@@ -432,7 +432,7 @@ fn reset_action(s: &mut State, row: u8) {
+ 
+ /// Every button presses itself again, in every set, and the seats' sets do
+ /// what is chosen on foot once more.
+-fn reset_remaps(s: &mut State) {
++pub(super) fn reset_remaps(s: &mut State) {
+     if commit_layout(s, &Layout::DEFAULT) {
+         s.menu.report(Ok(()), "Controller buttons reset.");
+     }
+@@ -503,6 +503,12 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
          }
          return;
      }
@@ -3123,6 +3052,149 @@ index b2e5b50..13f5e57 100644
      opt.wanted = to;
      if def.target == Target::RawReflections {
          crate::settings::note_raw(opt);
+diff --git a/crates/larp-hle/src/settings/menu/desktop_pad.rs b/crates/larp-hle/src/settings/menu/desktop_pad.rs
+new file mode 100644
+index 0000000..2adb80f
+--- /dev/null
++++ b/crates/larp-hle/src/settings/menu/desktop_pad.rs
+@@ -0,0 +1,137 @@
++//! Bridge for 0.9.2 controller options. The native layout owns every swap.
++use super::{catalog, change, modern::clean, State};
++use crate::modules::gameinput::remap::{self, Set};
++use std::fmt::Write as _;
++
++const ACTIONS: &[&str] = &[
++    "Бег / Подтверждение",
++    "Прыжок / Подъём",
++    "Присесть",
++    "Взгляд назад",
++    "Сесть в транспорт",
++    "Взаимодействие",
++    "Действие слева",
++    "Огонь",
++    "Прицел",
++    "Перезарядка / Отмена",
++    "Колесо оружия",
++    "Укрытие",
++    "Газ",
++    "Тормоз",
++    "Ручной тормоз",
++    "Гудок",
++    "Стрельба из машины",
++    "Колесо оружия",
++    "Взгляд назад",
++    "Радио",
++    "Фары",
++    "Выйти из транспорта",
++    "Тяга",
++    "Рыскание влево",
++    "Рыскание вправо",
++    "Огонь",
++    "Шасси",
++    "Покинуть самолёт",
++    "Поднять дрон",
++    "Опустить дрон",
++    "Газ",
++    "Тормоз",
++    "Прыжок на лодке",
++    "Гудок",
++    "Стрельба с лодки",
++    "Взгляд назад",
++    "Покинуть лодку",
++    "Плыть быстрее",
++    "Телефон",
++    "Быстрая навигация",
++    "Карта",
++    "Меню паузы",
++];
++const RU: &[&str] = &["A / Крест","B / Круг","X / Квадрат","Y / Треугольник","LB / L1","RB / R1","LT / L2","RT / R2","LS / L3","RS / R3","Крестовина ↑","Крестовина ↓","Крестовина ←","Крестовина →","Menu / Options","View / Тачпад"];
++const EN: &[&str] = &["A / Cross","B / Circle","X / Square","Y / Triangle","LB / L1","RB / R1","LT / L2","RT / R2","LS / L3","RS / R3","D-pad Up","D-pad Down","D-pad Left","D-pad Right","Menu / Options","View / Touchpad"];
++const _: () = assert!(ACTIONS.len()==catalog::PAD_ACTIONS.len() && RU.len()==remap::OPTIONS.len() && EN.len()==RU.len());
++
++pub(super) fn choices(s:&State, out:&mut String) {
++    let layout=change::Layout::read(s);
++    let list=|text:&[&str]| text.iter().enumerate().map(|(i,b)|format!("{i}={b}")).collect::<Vec<_>>().join("|");
++    let ru=list(RU);
++    let en=list(EN);
++    for (i,title) in ACTIONS.iter().enumerate() {
++        let Some(a)=change::pad_action(i as u8) else { continue };
++        let group=match a.set {
++            Some(Set::Foot)=>"foot",Some(Set::Drive)=>"drive",Some(Set::Boat)=>"boat",
++            Some(Set::Fly)=>"fly",Some(Set::Drone)=>"drone",None=>"shared"
++        };
++        let pressed=layout.pressing(&a);
++        let selected=pressed.first().copied().unwrap_or(255);
++        let (ru_note,en_note)=if a.set.is_none() {
++            ("Действует во всех группах. Занятые кнопки меняются местами.","Applies across all groups. Assigned buttons swap places.")
++        } else {
++            ("Выбери кнопку Xbox или PlayStation. Если она занята, действия поменяются местами.","Choose the Xbox or PlayStation button. Assigned buttons swap places.")
++        };
++        let (prefix_ru,prefix_en)=if pressed.len()!=1 {
++            let names=|buttons:&[&str]| pressed.iter().map(|&i|buttons[i as usize]).collect::<Vec<_>>().join(", ");
++            if pressed.is_empty() {("255=Нет кнопки|".into(),"255=Unassigned|".into())}
++            else {(format!("255={}|",names(RU)),format!("255={}|",names(EN)))}
++        }else{(String::new(),String::new())};
++        let index=if pressed.len()!=1{255}else{selected};
++        let _=writeln!(out,"ROW\t5\tp{i}\tpad_{group}_{i}\tchoice\t{title}\t{index}\t{prefix_ru}{ru}\t{ru_note}\t{}\t{prefix_en}{en}\t{en_note}",clean(a.words.label));
++    }
++}
++
++pub(super) fn words(key:&str)->Option<(&'static str,&'static str)> {
++    Some(match key {
++        "controller_light_bar" => ("Эффект подсветки", "Во время погони подсветка повторяет полицейские огни. Выключи эффект, чтобы сохранить выбранный цвет."),
++        "controller_light_bar_color" => ("Цвет подсветки", "Основной цвет подсветки вне погони."),
++        "controller_light_bar_jason" => ("Цвет для Джейсона", "Заменяет основной цвет при игре за Джейсона."),
++        "controller_light_bar_lucia" => ("Цвет для Люсии", "Заменяет основной цвет при игре за Люсию."),
++        "controller_wanted_stars" => ("Звёзды розыска", "Светодиоды DualSense показывают уровень розыска."),
++        "controller_speaker" => ("Вывод звука", "Звонки, GPS и полицейская рация в динамике DualSense. При подключении наушников динамик отключается."),
++        "controller_speaker_volume" => ("Громкость динамика", "Громкость динамика DualSense от 1 до 10."),
++        "controller_mute_button" => ("Кнопка отключения звука", "Кнопка отключения звука переключает динамик и основной выход."),
++        "controller_speaker_phone" => ("Телефон и GPS", "Телефон и голосовая навигация через динамик DualSense."),
++        "controller_cop_scanner" => ("Полицейская рация", "Полицейская рация через динамик DualSense."),
++        "controller_connection" => ("Подключение", "В режиме «Авто» используется кабель при наличии, иначе Bluetooth."),
++        "controller_vibration_strength" => ("Сила вибрации", "Сила вибрации DualSense. Убедись, что вибрация включена в самой игре."),
++        "controller_haptics_boost" => ("Усиление отдачи", "Усиление тактильной отдачи DualSense по USB и Bluetooth."),
++        "controller_trigger_strength" => ("Усилие курков", "Общая сила сопротивления курков DualSense. Стандартное значение — 10."),
++        "controller_trigger_aim" => ("Прицеливание", "Сопротивление L2 во время прицеливания."),
++        "controller_trigger_shoot" => ("Стрельба", "Сопротивление R2 при стрельбе."),
++        "controller_trigger_brake" => ("Торможение", "Сопротивление L2 при торможении."),
++        "controller_trigger_gas" => ("Газ", "Сопротивление R2 при разгоне."),
++        "controller_trigger_stiffness" => ("Постоянное сопротивление", "Постоянное сопротивление курков на DualSense."),
++        "controller_touchpad" => ("Сенсорная панель", "Сенсорная панель для карты и жестов вне карты."),
++        "controller_touchpad_sensitivity" => ("Чувствительность", "Скорость перемещения и масштаба карты, чувствительность к жестам."),
++        "controller_touchpad_invert" => ("Инверсия карты", "Изменяет направление перемещения карты вслед за пальцем."),
++        "controller_swipe_up" => ("Свайп вверх", "Назначение жеста на сенсорной панели вне карты."),
++        "controller_swipe_down" => ("Свайп вниз", "Назначение жеста на сенсорной панели вне карты."),
++        "controller_swipe_left" => ("Свайп влево", "Назначение жеста на сенсорной панели вне карты."),
++        "controller_swipe_right" => ("Свайп вправо", "Назначение жеста на сенсорной панели вне карты."),
++        "controller_swipe_up_hold" => ("Свайп вверх с удержанием", "Кнопка удерживается, пока палец остаётся на панели после жеста."),
++        "controller_swipe_down_hold" => ("Свайп вниз с удержанием", "Кнопка удерживается, пока палец остаётся на панели после жеста."),
++        "controller_swipe_left_hold" => ("Свайп влево с удержанием", "Кнопка удерживается, пока палец остаётся на панели после жеста."),
++        "controller_swipe_right_hold" => ("Свайп вправо с удержанием", "Кнопка удерживается, пока палец остаётся на панели после жеста."),
++        "controller_edge_left_paddle" => ("Левый лепесток", "Дополнительная кнопка DualSense Edge. Работа на устройстве требует проверки."),
++        "controller_edge_right_paddle" => ("Правый лепесток", "Дополнительная кнопка DualSense Edge. Работа на устройстве требует проверки."),
++        "controller_edge_left_fn" => ("Левая Fn", "Дополнительная кнопка DualSense Edge. Работа на устройстве требует проверки."),
++        "controller_edge_right_fn" => ("Правая Fn", "Дополнительная кнопка DualSense Edge. Работа на устройстве требует проверки."),
++        _=>return None,
++    })
++}
++
++pub(super) fn value(raw:&str,en:bool)->String {
++    if let Some(inner)=raw.strip_prefix("default (").and_then(|v|v.strip_suffix(')')){
++        if inner=="auto" {return if en{"Default".into()}else{"По умолчанию".into()}}
++        return format!("{} ({})",if en{"Auto"}else{"Авто"},value(inner,en));
++    }
++    if en { return match raw {"usb"=>"USB","bluetooth"=>"Bluetooth","off"=>"Off","on"=>"On","auto"=>"Auto","both"=>"Both",other=>other}.to_owned(); }
++    match raw {
++        "blue"=>"Синий","red"=>"Красный","amber"=>"Янтарный","magenta"=>"Пурпурный","green"=>"Зелёный","purple"=>"Фиолетовый","white"=>"Белый",
++        "on"=>"Вкл.","off"=>"Выкл.","auto"=>"Авто","both"=>"Оба","map"=>"Карта","swipes"=>"Жесты","map and swipes"=>"Карта и жесты",
++        "low"=>"Низкое","medium"=>"Среднее","high"=>"Высокое","max"=>"Макс.","controller speaker"=>"Динамик",
++        "controller's own"=>"Цвет геймпада","light bar color"=>"Основной цвет","Match trigger strength"=>"Общее усилие",
++        "bluetooth"=>"Bluetooth","usb"=>"USB","cross"=>"Крест","circle"=>"Круг","square"=>"Квадрат","triangle"=>"Треугольник",
++        "options"=>"Options","touchpad click"=>"Клик по панели","d-pad up"=>"Крестовина ↑","d-pad down"=>"Крестовина ↓",
++        "d-pad left"=>"Крестовина ←","d-pad right"=>"Крестовина →",other=>other
++    }.to_owned()
++}
 diff --git a/crates/larp-hle/src/settings/menu/framegen.rs b/crates/larp-hle/src/settings/menu/framegen.rs
 index 9f70b0f..dd1ce70 100644
 --- a/crates/larp-hle/src/settings/menu/framegen.rs
@@ -3190,10 +3262,10 @@ index 9f70b0f..dd1ce70 100644
  mod tests {
      use super::*;
 diff --git a/crates/larp-hle/src/settings/menu/input.rs b/crates/larp-hle/src/settings/menu/input.rs
-index 8e8e517..f360801 100644
+index 409478b..836d16c 100644
 --- a/crates/larp-hle/src/settings/menu/input.rs
 +++ b/crates/larp-hle/src/settings/menu/input.rs
-@@ -53,7 +53,9 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
+@@ -58,7 +58,9 @@ pub(crate) fn input_with_pad_ids(
  /// takes no input. False if it is closed.
  pub(crate) fn suspend() -> bool {
      let mut guard = state();
@@ -3204,7 +3276,7 @@ index 8e8e517..f360801 100644
      suspend_at(s, Instant::now());
      true
  }
-@@ -103,6 +105,8 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8],
+@@ -108,6 +110,8 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8],
      }
      s.menu.held = held;
  
@@ -3215,10 +3287,10 @@ index 8e8e517..f360801 100644
          if s.menu.open {
 diff --git a/crates/larp-hle/src/settings/menu/modern.rs b/crates/larp-hle/src/settings/menu/modern.rs
 new file mode 100644
-index 0000000..a98752b
+index 0000000..bff97a8
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/modern.rs
-@@ -0,0 +1,1135 @@
+@@ -0,0 +1,1205 @@
 +//! Modern menu. The companion draws the panel; only the normal settings
 +//! thread accepts edits. The renderer never receives a file path to write.
 +use super::*;
@@ -3318,6 +3390,45 @@ index 0000000..a98752b
 +    }
 +
 +    #[test]
++    #[ignore = "Separate process with an isolated bindings file and game settings"]
++    fn desktop_controls_092(){
++        let dir=std::path::PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
++        assert_eq!(std::env::var_os("LOCALAPPDATA").unwrap(),dir.as_os_str());
++        assert_eq!(std::env::var_os("LARP_MNK_BINDINGS").unwrap(),dir.join("bindings.ini").as_os_str());
++        super::super::super::load(dir.join("settings.ini"));
++        let mut guard=state();
++        let s=guard.as_mut().unwrap();
++        let selected=|s:&State,id:&str|->String{
++            snapshot(s).lines().find(|line|line.split('\t').nth(2)==Some(id)).unwrap().split('\t').nth(6).unwrap().to_owned()
++        };
++        assert_eq!(s.opts.iter().filter(|o|!o.def.in_profiles()).count(),114);
++        assert!(snapshot(s).contains("Плавный газ"));
++        assert_eq!(selected(s,"p0"),"0");
++        assert_eq!(selected(s,"p1"),"2");
++        set(s,"p0",2);
++        assert_eq!(selected(s,"p0"),"2");
++        assert_eq!(selected(s,"p1"),"0");
++        assert_eq!(selected(s,"p14"),"0");
++        set(s,"p0",255);
++        assert_eq!(selected(s,"p0"),"2");
++        let p=dir.join("VodkaPC/presets");
++        std::fs::create_dir_all(&p).unwrap();
++        presets::command(s,"NEW","PadCheck").unwrap();
++        let snapshot=std::fs::read_to_string(p.join("p-padcheck.vpc")).unwrap();
++        assert!(!snapshot.lines().any(|l|l.starts_with("controller_")));
++        change::reset_remaps(s);
++        assert_eq!(selected(s,"p0"),"0");
++        assert_eq!(selected(s,"p1"),"2");
++        let at=keyboard_rows().iter().position(|row|matches!(row,ControlRow::GasRamp)).unwrap();
++        let id=format!("c{at}");
++        for (i,ms) in [0,300,500,700,1000,1500].into_iter().enumerate(){
++            set(s,&id,i);
++            assert_eq!(mnk::gas_rise_ms(),ms);
++            assert_eq!(selected(s,&id),i.to_string());
++        }
++    }
++
++    #[test]
 +    #[ignore = "Separate process with a disposable settings folder"]
 +    fn export_panel_fixture() {
 +        let dir = std::path::PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
@@ -3368,7 +3479,7 @@ index 0000000..a98752b
 +
 +        assert_eq!(
 +            data.lines().filter(|x| x.starts_with("ROW\t")).count(),
-+            s.opts.iter().filter(|o|!local_design(o.def.key)&&o.def.key!="menu_key").count() + keyboard_rows().len() - 1 + experiments::COUNT
++            s.opts.iter().filter(|o|!local_design(o.def.key)&&o.def.key!="menu_key"&&!o.def.key.starts_with("controller_remap_")).count() + catalog::PAD_ACTIONS.len() + keyboard_rows().len() - 1 + experiments::COUNT
 +        );
 +        std::fs::write(dir.join("menu.tsv"), data).unwrap();
 +        let idx = s
@@ -3506,6 +3617,7 @@ index 0000000..a98752b
 +pub(super) fn local_design(key:&str)->bool{matches!(key,"panel_position"|"overlay_opacity"|"menu_scale")}
 +
 +fn category(key: &str) -> u8 {
++    if key.starts_with("controller_") {return 5;}
 +    if ru::setting(key).is_none() {
 +        return 6;
 +    }
@@ -3609,6 +3721,10 @@ index 0000000..a98752b
 +            "Полёт без цифрового блока",
 +            "При включённом рыскании на LB/RB клавиши обзора управляют тангажом и креном. По умолчанию это I/K и J/L.",
 +        ),
++        ControlRow::GasRamp => (
++            "Плавный газ",
++            "Время до полного газа при удержании W в машине или лодке. Начни с 700 мс. В режиме «Выкл.» сразу подаётся полный газ.",
++        ),
 +        ControlRow::WheelWeaponSwitch => (
 +            "Смена оружия колесом",
 +            "Колесо мыши переключает предметы в игре и меняет масштаб карты.",
@@ -3672,7 +3788,7 @@ index 0000000..a98752b
 +    experiments::rows(&mut out,true);
 +    for (i, opt) in s.opts.iter().enumerate() {
 +        let def = opt.def;
-+        if local_design(def.key) || def.key=="menu_key" {continue}
++        if local_design(def.key) || def.key=="menu_key" || def.key.starts_with("controller_remap_") {continue}
 +        if def.target==Target::FrameWarp {
 +            let missing=larp_gpu::framewarp::latewarp_dll_path().is_none();
 +            if missing && opt.wanted!=Some(1) {
@@ -3704,7 +3820,7 @@ index 0000000..a98752b
 +            let _=writeln!(out,"ROW\t5\tg{i}\t{}\tchoice\t{title}\t{}\t0=Авто|1=Линейный|2=Квадратичный\t{help}\t{}\t0=Auto|1=Linear|2=Quadratic\t{}",def.key,index(opt.wanted),def.label,def.about);
 +            continue;
 +        }
-+        let (title, help) = ru::setting(def.key).unwrap_or((def.label, def.about));
++        let (title, help) = desktop_pad::words(def.key).or_else(||ru::setting(def.key)).unwrap_or((def.label, def.about));
 +        if def.target==Target::PerfAlerts && opt.env.is_none(){
 +            let selected=index(opt.wanted).max(1);
 +            let _=writeln!(out,"ROW\t0\tg{i}\tperf_alerts\tchoice\t{title}\t{selected}\t1=Авто|2=Всегда|3=Выкл.\t{help}\tPerformance alerts\t1=Auto|2=Always|3=Off\tAuto warns about sustained problems. F11 dismisses alerts for this session or toggles the Always bar. The full F9 panel still shows the diagnosis.");
@@ -3755,6 +3871,12 @@ index 0000000..a98752b
 +            }
 +            english.push(format!("0={}",english_value(&display)));
 +            selected = 0;
++        } else if !def.in_profiles() {
++            for n in 0..=def.choices.len() {
++                let raw=opt.text(pick(n));
++                choices.push(format!("{n}={}",clean(&desktop_pad::value(&raw,false))));
++                english.push(format!("{n}={}",clean(&desktop_pad::value(&raw,true))));
++            }
 +        } else if compact_setting(def.key) {
 +            let default = def.target.layer_default();
 +            selected = 1 + opt.wanted.or_else(|| def.choices.iter().position(|c| Some(c.text)==default)).unwrap_or(0);
@@ -3838,12 +3960,15 @@ index 0000000..a98752b
 +            clean(&detail), clean(def.label), english.join("|"),clean(&format!("{} {effect}",def.about))
 +        );
 +    }
++    desktop_pad::choices(s,&mut out);
 +    for (i, row) in keyboard_rows().into_iter().enumerate() {
 +        if matches!(row, ControlRow::ResetDefaults) {
 +            continue;
 +        }
 +        let (title, help) = control_info(row);
-+        let (kind, selected, choices) = if let ControlRow::Bind(n) = row {
++        let (kind, selected, choices) = if row==ControlRow::GasRamp {
++            ("choice",control_current_idx(row),"0=Выкл.|1=300 мс|2=500 мс|3=700 мс|4=1000 мс|5=1500 мс".to_owned())
++        } else if let ControlRow::Bind(n) = row {
 +            let key = mnk::CONTROLS[n].key;
 +            (
 +                "bind",
@@ -3869,12 +3994,19 @@ index 0000000..a98752b
 +            )
 +        };
 +        let (en_title,en_help)=controls::words(row);
-+        let en_choices=if let ControlRow::Bind(n)=row {
++        let en_choices=if row==ControlRow::GasRamp {
++            "0=Off|1=300 ms|2=500 ms|3=700 ms|4=1000 ms|5=1500 ms".to_owned()
++        }else if let ControlRow::Bind(n)=row {
 +            format!("0={}", clean(&mnk::format_binding(mnk::CONTROLS[n].key)))
 +        }else{
 +            (0..control_choice_count(row)).map(|k|format!("{k}={}",english_value(&control_choice_text(row,k))))
 +                .collect::<Vec<_>>().join("|")
 +        };
++        let (kind,help,en_help)=if !mnk::enabled() {
++            ("fixed","Ввод с клавиатуры и мыши выключен в лаунчере.","Keyboard and mouse are disabled in the launcher.")
++        } else if controls::fixed(row).is_some() {
++            ("fixed","Задано при запуске.","Set at launch.")
++        }else{(kind,help,en_help)};
 +        let _ = writeln!(
 +            out,
 +            "ROW\t5\tc{i}\tcontrol{i}\t{kind}\t{}\t{selected}\t{choices}\t{}\t{}\t{en_choices}\t{}",
@@ -3891,13 +4023,18 @@ index 0000000..a98752b
 +    let Some(number) = id.get(1..).and_then(|n| n.parse::<usize>().ok()) else {
 +        return;
 +    };
-+    if id.starts_with('x'){
++    if id.starts_with('p'){
++        if number<catalog::PAD_ACTIONS.len() && value<crate::modules::gameinput::remap::OPTIONS.len(){
++            change::bind_button(s,number as u8,value);
++        }
++    }else if id.starts_with('x'){
 +        if let Err(e)=experiments::set(Some((number,value))){
 +            tracing::warn!(%e,"F10: experiment not saved");
 +            send(s,"EXPERIMENT_ERROR".into());
 +        }
 +    }else if id.starts_with('g') {
 +        let Some(o) = s.opts.get(number) else { return };
++        if o.def.key.starts_with("controller_remap_"){return}
 +        if o.def.target==Target::FrameWarp && o.env.is_none(){
 +            if value==1 || (value==2 && larp_gpu::framewarp::latewarp_dll_path().is_some()){
 +                change(s,number,pick(value));
@@ -4193,14 +4330,18 @@ index 0000000..a98752b
 +                    set(s, id, n);
 +                    started=s.menu.desktop.trial.is_some();
 +                    changed = s.menu.desktop.recording.is_none();
-+                    if changed && !started {sync_edit(s);}
++                    let local = id.starts_with('p') || id.strip_prefix('g')
++                        .and_then(|n|n.parse::<usize>().ok()).and_then(|n|s.opts.get(n))
++                        .is_some_and(|o| !o.def.in_profiles());
++                    if changed && !started && !local {sync_edit(s);}
 +                }
 +            }
 +            Some("RESET") => {
 +                if let Some(page) = words.next().and_then(|v| v.parse::<u8>().ok()) {
 +                    if page==0 && exclusive::requested(){exclusive::cancel()}
 +                    if page==6 && experiments::set(None).is_err(){send(s,"EXPERIMENT_ERROR".into())}
-+                    if page == 5 {
++                    if page == 10 {change::reset_remaps(s);}
++                    if page == 5 && mnk::enabled() {
 +                        if let Err(e) = mnk::reset_defaults() {
 +                            send(s, format!("NOTE\t{}", clean(&e)));
 +                        }
@@ -4210,7 +4351,8 @@ index 0000000..a98752b
 +                            let d = s.opts[i].def;
 +                            if !d.at_launch()
 +                                && (!d.ini_only()||d.target==Target::FrameWarp)
-+                                && !local_design(d.key) && category(d.key) == page
++                                && page!=5 && !local_design(d.key) && !d.key.starts_with("controller_remap_")
++                                && (if !d.in_profiles(){10}else{category(d.key)}) == page
 +                                && s.opts[i].env.is_none()
 +                                && s.opts[i].wanted.is_some()
 +                            {
@@ -4218,7 +4360,7 @@ index 0000000..a98752b
 +                            }
 +                        }
 +                    }
-+                    sync_edit(s);
++                    if page!=10 {sync_edit(s);}
 +                    changed = true;
 +                }
 +            }
@@ -4356,10 +4498,10 @@ index 0000000..a98752b
 +}
 diff --git a/crates/larp-hle/src/settings/menu/presets.rs b/crates/larp-hle/src/settings/menu/presets.rs
 new file mode 100644
-index 0000000..9cfd198
+index 0000000..e360c14
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/presets.rs
-@@ -0,0 +1,733 @@
+@@ -0,0 +1,777 @@
 +//! Named snapshots of the options editable here, separate from the window theme.
 +use super::*;
 +use super::super::experiments;
@@ -4468,7 +4610,7 @@ index 0000000..9cfd198
 +fn snapshot(s:&State,name:&str) -> io::Result<String> {
 +    let mut out=format!("VPC1 {name}\nmenu_key={}\n",modern::configured_hotkey());
 +    for o in &s.opts {
-+        if modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp) {continue}
++        if !o.def.in_profiles() || modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp) {continue}
 +        let value=o.wanted.map_or("default",|i|o.def.choices[i].text);
 +        let _=writeln!(out,"{}={value}",o.def.key);
 +    }
@@ -4522,7 +4664,7 @@ index 0000000..9cfd198
 +            continue;
 +        }
 +        let Some((i,o))=s.opts.iter().enumerate().find(|(_,o)|o.def.key==key) else {skipped+=1;continue};
-+        if modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp){skipped+=1;continue}
++        if !o.def.in_profiles() || modern::local_design(o.def.key) || o.env.is_some() || o.def.at_launch() || (o.def.ini_only()&&o.def.target!=Target::FrameWarp){skipped+=1;continue}
 +        if o.def.target==Target::FrameWarp && value=="on" && larp_gpu::framewarp::latewarp_dll_path().is_none(){
 +            skipped+=1;continue;
 +        }
@@ -4541,7 +4683,8 @@ index 0000000..9cfd198
 +        &merged[..]
 +    }else{keys};
 +    let key_changed=!keys.is_empty() && !oldkeys.as_deref().is_some_and(|old|mnk::same_preset_keys(old,keys));
-+    if key_changed && oldkeys.is_none() {return Err(Error::other("Управление клавиатурой отключено"))}
++    if key_changed && oldkeys.is_none() {skipped+=1;}
++    let key_changed=key_changed && oldkeys.is_some();
 +    let updated=pending.text();
 +    let key_path=folder.parent().ok_or_else(invalid)?.join("menu-key.txt");
 +    let key_before=read_settings(&key_path)?;
@@ -4581,7 +4724,12 @@ index 0000000..9cfd198
 +}
 +fn binding_id(key:&str)->String{
 +    let key=key.trim().to_ascii_lowercase();
-+    if key=="auto_pad_layout" {"autopadlayout".into()}else{key}
++    match key.as_str() {
++        "auto_pad_layout" => "autopadlayout".into(),
++        "gas_rise_ms" => "gasrisems".into(),
++        "gas_fall_ms" => "gasfallms".into(),
++        _ => key,
++    }
 +}
 +fn binding_pair(line:&str)->Option<(&str,&str)>{
 +    let (key,value)=line.trim_start_matches('\u{feff}').split('#').next()?.split_once('=')?;
@@ -4592,6 +4740,7 @@ index 0000000..9cfd198
 +        let name=match row{
 +            ControlRow::AimSensitivity=>"AimSensitivity",ControlRow::StickSensitivity=>"Sensitivity",
 +            ControlRow::InvertY=>"InvertY",ControlRow::SprintMode=>"SprintMode",
++            ControlRow::GasRamp=>"GasRiseMs",
 +            ControlRow::KeyboardDriving=>"KeyboardDriving",ControlRow::VehicleAutoCenter=>"VehicleAutoCenter",
 +            ControlRow::AircraftBumperYaw=>"AircraftBumperYaw",
 +            ControlRow::AircraftTenkeyless=>"AircraftTenkeyless",
@@ -4648,7 +4797,7 @@ index 0000000..9cfd198
 +        let mut seen=std::collections::HashSet::new();
 +        for (k,v) in keys.lines().filter_map(binding_pair){
 +            let key=binding_id(k);
-+            if key.is_empty()||!key.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'){continue}
++            if key=="enabled"||key.is_empty()||!key.bytes().all(|c|c.is_ascii_alphanumeric()||c==b'_'){continue}
 +            if !seen.insert(key.clone()){return Err(invalid())}
 +            let current=local.get(&key).copied().unwrap_or("");
 +            if current.eq_ignore_ascii_case(v){continue}
@@ -4735,7 +4884,8 @@ index 0000000..9cfd198
 +        "NEW"|"SAVE"=>{
 +            if prior.is_some() && action=="NEW" {return Err(Error::other("Это имя уже занято"))}
 +            if prior.is_none() && action=="SAVE" {return Err(Error::other("Пресет не найден"))}
-+            save(&path,prior.as_deref(),&snapshot(s,name)?)?;
++            let saved = shared_snapshot(s,name,prior.as_deref())?;
++            save(&path,prior.as_deref(),&saved)?;
 +            format!("Пресет «{name}» сохранён.")
 +        }
 +        "LOAD"=>{
@@ -4765,7 +4915,7 @@ index 0000000..9cfd198
 +    let fields=head.lines().filter_map(|line|line.split_once('=').map(|p|p.0)).collect::<HashSet<_>>();
 +    let mut result=head.to_owned();
 +    for line in original.lines().skip(1){
-+        if let Some((key,_))=line.split_once('=') && !fields.contains(key){
++        if let Some((key,_))=line.split_once('=') && !fields.contains(key) && !key.starts_with("controller_"){
 +            result.push('\n');result.push_str(line);
 +        }
 +    }
@@ -4860,6 +5010,42 @@ index 0000000..9cfd198
 +        let f10=s.opts[id].def.choices.iter().position(|c|c.text=="f10").unwrap();
 +        change(s,id,Some(f10));
 +        assert_eq!(modern::configured_hotkey(),121);
++    }
++    #[test]
++    #[ignore="Isolated keyboard-disabled profile"]
++    fn disabled_keyboard_keeps_bindings_092(){
++        let dir=PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
++        assert_eq!(std::env::var_os("LOCALAPPDATA").unwrap(),dir.as_os_str());
++        super::super::super::load(dir.join("settings.ini"));
++        let mut guard=state();
++        let s=guard.as_mut().unwrap();
++        assert!(!mnk::enabled());
++        let folder=home().unwrap();
++        let path=location(&folder,"Old").unwrap();
++        let keys="GasRiseMs = 700\nX = Space\n";
++        std::fs::write(&path,format!("VPC1 Old\nmenu_key=121\nframe_generation=2x{SPLIT}{keys}")).unwrap();
++        run(s,&folder,"LOAD","Old").unwrap();
++        run(s,&folder,"SAVE","Old").unwrap();
++        let result=read_settings(&path).unwrap().unwrap();
++        assert!(result.contains("frame_generation=2x"));
++        assert_eq!(result.split_once(SPLIT).unwrap().1,keys);
++    }
++    #[test]
++    #[ignore="Isolated shared profile with a pending launcher edit"]
++    fn f9_reads_unseen_launcher_edit_092(){
++        let dir=PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
++        assert_eq!(std::env::var_os("LOCALAPPDATA").unwrap(),dir.as_os_str());
++        assert!(linked());
++        let ini=dir.join("settings.ini");
++        std::fs::write(&ini,"[picture]\nframe_generation = 2x\nperf_overlay = off\n").unwrap();
++        super::super::super::load(ini.clone());
++        std::fs::write(&ini,"[picture]\nframe_generation = 3x\nperf_overlay = off\n").unwrap();
++        super::super::cycle_overlay();
++        let folder=home().unwrap();
++        let name=read_settings(&folder.join("selected.txt")).unwrap().unwrap();
++        let data=read_settings(&location(&folder,&name).unwrap()).unwrap().unwrap();
++        assert!(data.contains("frame_generation=3x"));
++        assert!(data.contains("perf_overlay=simple"));
 +    }
 +    #[test]
 +    #[ignore="Uses disposable launcher/F10 profile copies"]
@@ -5382,10 +5568,10 @@ index 0000000..6d28d58
 +    })
 +}
 diff --git a/crates/larp-hle/src/settings/menu/tests.rs b/crates/larp-hle/src/settings/menu/tests.rs
-index 6f278cb..fa09dfb 100644
+index 6c6f14a..211910f 100644
 --- a/crates/larp-hle/src/settings/menu/tests.rs
 +++ b/crates/larp-hle/src/settings/menu/tests.rs
-@@ -983,7 +983,7 @@ fn overlay_key_persists_the_same_mode_as_the_menu() {
+@@ -1340,7 +1340,7 @@ fn overlay_key_persists_the_same_mode_as_the_menu() {
      let text = "[picture]\r\nperf_overlay = simple ; keep\r\n";
      std::fs::write(&path, text).unwrap();
      crate::settings::load(path.clone());
@@ -5394,7 +5580,7 @@ index 6f278cb..fa09dfb 100644
          cycle_overlay();
          assert_eq!(std::fs::read_to_string(&path).unwrap(), text.replace("simple", name));
          crate::settings::load(path.clone());
-@@ -1001,7 +1001,7 @@ fn overlay_environment_does_not_replace_the_saved_mode() {
+@@ -1358,7 +1358,7 @@ fn overlay_environment_does_not_replace_the_saved_mode() {
      std::fs::write(&path, text).unwrap();
      crate::settings::load(path.clone());
      assert_eq!(perf::size(), Size::Full);
@@ -5403,7 +5589,7 @@ index 6f278cb..fa09dfb 100644
          cycle_overlay();
          assert_eq!(perf::size(), mode);
          assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
-@@ -1019,7 +1019,7 @@ fn overlay_cycles_through_failed_saves_and_recovers() {
+@@ -1376,7 +1376,7 @@ fn overlay_cycles_through_failed_saves_and_recovers() {
      crate::settings::load(path.clone());
      // Refuse writes deterministically, including when running with elevated permissions.
      std::fs::write(&path, b"\0").unwrap();

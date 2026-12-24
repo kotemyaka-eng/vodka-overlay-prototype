@@ -5,7 +5,7 @@
 mod title;
 
 fn main() {
-    for def in title::SETTINGS.iter().filter(|d| !d.ini_only() && !d.at_launch()) {
+    for def in title::SETTINGS.iter().filter(|d| d.in_profiles() && !d.ini_only() && !d.at_launch()) {
         let choices = def.choices.iter().map(|c| c.text).collect::<Vec<_>>().join("\t");
         println!("{}\t{}", def.key, choices);
     }

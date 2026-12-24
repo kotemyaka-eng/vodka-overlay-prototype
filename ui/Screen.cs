@@ -44,7 +44,7 @@ internal sealed partial class SettingsPanel {
             OrderRows(2,"upscaler","upscaler_mode","upscaler_sharpening","upscaler_sharpener","ray_reconstruction","raw_reflections",
                 "neural_rendering","neural_rendering_scale","frame_generation","frame_generator","reflex");
             OrderRows(3,"full_reflections");
-            OrderRows(5,"control0","control1","control2","control3","control4","control5","control6","control52","control53");
+            OrderRows(5,"control0","control1","control2","control3","control4","control54","control5","control6","control52","control53");
         }
         var rows=pages[0];
         if(!rows.Any(r=>r.Key=="perf_alerts"))return;

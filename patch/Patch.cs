@@ -19,7 +19,9 @@ using System.Windows.Forms;
 [assembly:AssemblyDescription("Счётчик F9, эксклюзивный режим и меню F10 на русском и английском, подсказки кнопок и профиль клавиатуры Vodka")]
 
 internal sealed partial class Patch {
-    internal const string Revision="b97d1a94dc5a3dd8f063efb51b03c734fbf9af59";
+    // The Windows build and the tagged launcher revision share all runner inputs.
+    internal const string WindowsRevision="91e3fde53d937761497c1f7ceec9d54c5f6acbbf";
+    internal const string Revision="330ec3044bb28214297d22537148ecd81efd78fd";
     internal static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     internal static readonly string Profile=Path.Combine(Local,"VodkaPC");
     internal static readonly string DefaultRoot=Path.Combine(Local,"AmericasLauncher","sources","vodka");
@@ -181,7 +183,7 @@ internal sealed partial class Patch {
             return BitConverter.ToString(sha.ComputeHash(bytes,0,length)).Replace("-","");
     }
     internal bool Compatible(string bundle,string revision){
-        if(revision!=Revision)return false;
+        if(revision!=Revision&&revision!=WindowsRevision)return false;
         foreach(var line in File.ReadAllLines(Path.Combine(bundle,"sources.sha256"))){
             string rel=line.Substring(65),path=From(Root,rel);
             if(SourceDigest(path)!=line.Substring(0,64))return false;

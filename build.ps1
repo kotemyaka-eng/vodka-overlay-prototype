@@ -8,18 +8,18 @@ function Invoke-BuildTool([string]$Tool, [string[]]$Arguments) {
 }
 if (Test-Path -LiteralPath 'build'){throw 'Use a fresh source directory. The existing build tree is untouched.'}
 if (!(Test-Path -LiteralPath 'baseline')) {
-    Invoke-BuildTool git @('clone','--branch','v0.9.1','--single-branch','--depth','1','https://git.gtahub.st/skuza/vodka.git','baseline')
-    if ((git -C baseline rev-parse HEAD) -ne 'b97d1a94dc5a3dd8f063efb51b03c734fbf9af59'){throw 'Unexpected upstream commit'}
+    Invoke-BuildTool git @('clone','--branch','v0.9.2','--single-branch','--depth','1','https://git.gtahub.st/skuza/vodka.git','baseline')
+    if ((git -C baseline rev-parse HEAD) -ne '330ec3044bb28214297d22537148ecd81efd78fd'){throw 'Unexpected upstream commit'}
 }
 $null=New-Item -ItemType Directory -Path build
 Get-ChildItem -LiteralPath baseline -Force | Where-Object {$_.Name -ne '.git'} | Copy-Item -Destination build -Recurse
 Invoke-BuildTool git @('-C','build','apply','--no-index','--whitespace=nowarn',"$PSScriptRoot/runner.patch","$PSScriptRoot/launcher.patch")
 Copy-Item -LiteralPath profile.ini -Destination build
 $version=& ./version.ps1
-if($version -ne '0.9.1'){throw 'This release supports VODKA 0.9.1 only'}
+if($version -ne '0.9.2'){throw 'This release supports VODKA 0.9.2 only'}
 $flags="--remap-path-prefix=$env:USERPROFILE=/builder" + [char]31 + "--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder" + [char]31 + '-C' + [char]31 + 'link-arg=/PDBALTPATH:%_PDB%'
-$env:VODKA_SOURCE_COMMIT='b97d1a94dc5a3dd8f063efb51b03c734fbf9af59'
-$env:VODKA_BUILD_ID='b97d1a94dc5a-'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+$env:VODKA_SOURCE_COMMIT='330ec3044bb28214297d22537148ecd81efd78fd'
+$env:VODKA_BUILD_ID='330ec3044bb2-'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
 $env:CARGO_PROFILE_RELEASE_DEBUG='0'
 $env:CARGO_PROFILE_RELEASE_STRIP='symbols'
 $env:CARGO_ENCODED_RUSTFLAGS=$flags+[char]31+'-C'+[char]31+'target-cpu=x86-64-v3'

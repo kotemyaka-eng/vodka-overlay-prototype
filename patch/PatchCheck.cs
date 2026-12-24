@@ -9,7 +9,7 @@ internal class PatchCheck {
         if(!result)throw new Exception(name);
         Console.WriteLine("OK "+name);checks++;
     }
-    // Exercise an upgrade with stock 0.9.1 sources and an existing synced profile.
+    // Exercise an upgrade with stock 0.9.2 sources and an existing synced profile.
     static int CheckUpgrade(string home){
         string data=Path.Combine(home,"outside"),standalone=Path.Combine(home,"standalone");
         string src=Path.Combine(home,"vodka"),bundle=Path.Combine(home,"resources");
@@ -18,7 +18,7 @@ internal class PatchCheck {
         Patch.Unpack(bundle);
         string previous=Path.Combine(home,"old-menu.exe");
         string menu=Patch.Hash(Path.Combine(bundle,"VodkaMenu.exe"));
-        Check(Patch.Hash(previous)=="C238788627DD47914BEFFAC84C04A031F8F9B684EBF745F48D3DF407CB44BDCC","verified old menu");
+        Check(Patch.Hash(previous)=="4BF18308C59672169898785C2891DF34CFB4230035958914179066AA86DA8AC0","verified old menu");
         Check(american.Compatible(bundle,Patch.Revision),"Americas source fingerprint");
         Directory.CreateDirectory(data);
         Directory.CreateDirectory(Path.Combine(data,"presets"));
@@ -93,6 +93,7 @@ internal class PatchCheck {
             var patch=new Patch(src,data,Console.WriteLine);
             Patch.Unpack(bundle);
             Check(patch.Compatible(bundle,Patch.Revision),"recognized installed version");
+            Check(patch.Compatible(bundle,Patch.WindowsRevision),"original Windows revision has matching source files");
             var main=Path.Combine(patch.Release,"vodka.exe");
             var bind=Path.Combine(patch.Release,"bindings.ini");
             var hash=Patch.Hash(main);
@@ -111,7 +112,7 @@ internal class PatchCheck {
             string native=Path.Combine(profileDir,"p-натив.vpc"), ultra=Path.Combine(profileDir,"p-ультра.vpc");
             string marker=Path.Combine(data,"sync-v1.enabled");
             File.WriteAllText(native,"VPC1 Натив\nmenu_key=121\nupscaler_mode=native\nray_reconstruction=on\n[bindings]\nA = Enter\n");
-            File.WriteAllText(ultra,"VPC1 Ультра\nmenu_key=121\nupscaler_mode=ultra quality\nresolution=1920x1080\nleft_stick_curve=quadratic\nvrs_enabled=invalid\nLARP_RECORD_PRIORITY=1\n[bindings]\nB = R\n");
+            File.WriteAllText(ultra,"VPC1 Ультра\nmenu_key=121\nupscaler_mode=ultra quality\nresolution=1920x1080\nleft_stick_curve=quadratic\ncontroller_light_bar=off\nvrs_enabled=invalid\nLARP_RECORD_PRIORITY=1\n[bindings]\nB = R\n");
             string nativeHash=Patch.Hash(native),ultraHash=Patch.Hash(ultra);
             string initial=serializer.Serialize(new {paths=new {larpExe=stock,bindings=own,cacheDir="cache-test",dataDir="data-test"},launch=new {resolution="2560x1440",console="series-s",autoRuntimes=true,ultimateEdition=true,mfgUnlocker="local-only"},language="ru",activeProfile="Profile 1"});
             File.WriteAllText(settings,initial);
@@ -164,20 +165,20 @@ internal class PatchCheck {
             Check(Patch.Hash(settings)==configHash,"reapply does not resurrect removed profile or overwrite config");
             string metadata=Path.Combine(src,".launcher-source");
             string currentVersion=File.ReadAllText(metadata);
-            File.WriteAllText(metadata,"tag=v0.9.0\nhead=e71f45ab581e2a6e4562e3dd4413ee72a29add5b\nbuilt=e71f45ab581e2a6e4562e3dd4413ee72a29add5b\n");
-            Check(!Patch.MatchesRelease(src,false),"Americas 0.9.0 not selected");
+            File.WriteAllText(metadata,"tag=v0.9.1\nhead=b97d1a94dc5a3dd8f063efb51b03c734fbf9af59\nbuilt=b97d1a94dc5a3dd8f063efb51b03c734fbf9af59\n");
+            Check(!Patch.MatchesRelease(src,false),"Americas 0.9.1 not selected");
             File.WriteAllBytes(stock,stockBytes);
             File.WriteAllBytes(launcher,stockApp);
             string existingHelper=Patch.Hash(aMenu);
             Patch.ApplyAll(vodka,patch,settings);
-            Check(Patch.Hash(stock)==newCore&&Patch.Hash(main)==hash&&Patch.Hash(aMenu)==existingHelper,"official updated, Americas 0.9.0 untouched");
+            Check(Patch.Hash(stock)==newCore&&Patch.Hash(main)==hash&&Patch.Hash(aMenu)==existingHelper,"official updated, Americas 0.9.1 untouched");
             bool skipped=false;
             try{patch.Apply();}catch(IOException){skipped=true;}
             Check(skipped&&Patch.Hash(main)==hash,"refuse old Americas even via CLI");
             File.WriteAllText(metadata,"head="+Patch.Revision+"\nbuilt=old\n");
             Check(!Patch.MatchesRelease(src,false),"downloaded but unbuilt version not selected");
             File.WriteAllText(metadata,currentVersion);
-            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.9.1 build");
+            Check(Patch.MatchesRelease(src,false),"Americas enabled after 0.9.2 build");
             File.WriteAllText(stock,"incompatible");
             bool refused=false;
             try{Patch.ApplyAll(vodka,patch,settings);}catch(IOException){refused=true;}

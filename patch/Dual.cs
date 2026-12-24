@@ -7,14 +7,14 @@ using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 internal sealed partial class Patch {
-    const string OfficialHash="B9DF5FB8354F0C940C2549E86C330996F026F0B571927F3E58C8B7A2148AA346";
-    const string LauncherHash="5B6C144FAD206EB7D7AD7BE08BFF07B97EDE90A575627A0DBAC125FA06F0EF38";
+    const string OfficialHash="286FD48DE30C2EE1638CFD88CF37002E3E44A0B69317090CFB2F46845283426D";
+    const string LauncherHash="8494B6703596CBD0FC3E9E8FF5F7E90700C17421B4F497BA488239847042328A";
     internal static bool MatchesRelease(string root,bool official){
         if(!Found(root,official))return false;
         try{
             if(official)return KnownLauncher(Hash(Path.Combine(root,"vodka-launcher.exe")));
             var meta=File.ReadAllLines(Path.Combine(root,".launcher-source"));
-            return meta.Contains("head="+Revision)&&meta.Contains("built="+Revision);
+            return new[]{Revision,WindowsRevision}.Any(rev=>meta.Contains("head="+rev)&&meta.Contains("built="+rev));
         }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
     }
     internal static readonly string StandardConfig=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka","launcher-config.json");

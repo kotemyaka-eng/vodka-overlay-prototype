@@ -63,7 +63,8 @@ internal sealed partial class Patch {
         var launch=settings.TryGetValue("launch",out raw)?raw as Dictionary<string,object>:null;
         var portable=launch==null?new Dictionary<string,object>():new Dictionary<string,object>(launch);
         foreach(var key in new[]{"mfgUnlocker","ultimateEdition","viceCityPack","gameLanguage","disableNativeMods",
-                                  "autoMinimize","autoRuntimes","gpuCrashDiagnostics"})portable.Remove(key);
+                                  "autoMinimize","autoRuntimes","gpuCrashDiagnostics","gameDisplay","gameDisplayName",
+                                  "steadierSound","gpuCrashAuto"})portable.Remove(key);
         return portable;
     }
 

@@ -1,9 +1,9 @@
 diff --git a/launcher/src-tauri/src/main.rs b/launcher/src-tauri/src/main.rs
-index ef2faef..8b437bb 100644
+index 67d8e3a..bc91213 100644
 --- a/launcher/src-tauri/src/main.rs
 +++ b/launcher/src-tauri/src/main.rs
-@@ -14,6 +14,8 @@ mod pcsetup;
- mod platform;
+@@ -17,6 +17,8 @@ mod platform;
+ mod playtime;
  mod process;
  mod profiles;
 +mod overlay_profiles;
@@ -11,7 +11,7 @@ index ef2faef..8b437bb 100644
  mod quick_play;
  mod runtimes;
  mod save_import;
-@@ -160,10 +162,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
+@@ -163,10 +165,14 @@ fn load_when_available(state: &Launcher, waiting: impl FnOnce()) -> Reply<Bootst
      };
      let config_path = state.base.join("launcher-config.json");
      let first_run = first_run::no_config(&config_path);
@@ -27,7 +27,7 @@ index ef2faef..8b437bb 100644
      Ok(Bootstrap {
          platform: platform::capabilities(&state.base, &config),
          first_run: first_run && notice.is_none(),
-@@ -376,7 +382,13 @@ fn save_config(
+@@ -379,7 +385,13 @@ fn save_config(
      config: Config,
  ) -> Reply<()> {
      let _lock = settings_write(&state.settings_io)?;
@@ -41,7 +41,7 @@ index ef2faef..8b437bb 100644
      memory.set_enabled(config.remember_window_state);
      window_state::sync_windows_chrome(&app, &config.theme);
      Ok(())
-@@ -393,9 +405,19 @@ fn edit_profile(
+@@ -396,9 +408,19 @@ fn edit_profile(
          return Err("profile-busy".into());
      }
      reply(platform::ready(&state.base))?;
@@ -61,7 +61,7 @@ index ef2faef..8b437bb 100644
  #[tauri::command]
  fn export_profile(state: State<'_, Launcher>, config: Config, path: PathBuf) -> Reply<()> {
      let _settings = settings_write(&state.settings_io)?;
-@@ -417,7 +439,9 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
+@@ -420,7 +442,9 @@ fn load_vram_observed(data_dir: PathBuf) -> Option<settings::VramObserved> {
  #[tauri::command]
  fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values) -> Reply<Values> {
      let _lock = settings_write(&state.settings_io)?;
@@ -72,7 +72,7 @@ index ef2faef..8b437bb 100644
          if changes.iter().any(|(k, v)| v != settings::DEFAULT && matches!(k.as_str(), "menu_key" | "panel_key" | "first_person_key"))
              && let Some(config) = Config::read_saved(&state.base)?
          {
-@@ -425,7 +449,11 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
+@@ -428,7 +452,11 @@ fn save_settings(state: State<'_, Launcher>, data_dir: PathBuf, changes: Values)
              bindings::check_assigned_keys(&path, &changes)?;
          }
          settings::save(&dir, &changes)
@@ -85,7 +85,7 @@ index ef2faef..8b437bb 100644
  }
  
  #[tauri::command]
-@@ -450,13 +478,20 @@ fn save_bindings(
+@@ -453,13 +481,20 @@ fn save_bindings(
      bindings: bindings::Bindings,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -108,7 +108,7 @@ index ef2faef..8b437bb 100644
  }
  
  #[tauri::command]
-@@ -468,10 +503,17 @@ fn reset_bindings(
+@@ -471,10 +506,17 @@ fn reset_bindings(
      expected: bindings::Source,
  ) -> Reply<bindings::BindingsPayload> {
      let _lock = settings_write(&state.settings_io)?;
@@ -128,7 +128,7 @@ index ef2faef..8b437bb 100644
  }
  
  #[tauri::command]
-@@ -520,6 +562,9 @@ fn guarded_start(
+@@ -523,6 +565,9 @@ fn guarded_start(
          Some(config) => config,
          None => reply(Config::load(&state.base))?,
      };
@@ -138,7 +138,7 @@ index ef2faef..8b437bb 100644
      start(config)
  }
  
-@@ -1060,6 +1105,7 @@ fn main() {
+@@ -1082,6 +1127,7 @@ fn main() {
              shortcut::create_desktop_shortcut,
              shortcut::remove_desktop_shortcut,
              edit_profile,
@@ -148,10 +148,10 @@ index ef2faef..8b437bb 100644
              load_vram_observed,
 diff --git a/launcher/src-tauri/src/overlay_profiles.rs b/launcher/src-tauri/src/overlay_profiles.rs
 new file mode 100644
-index 0000000..c47056c
+index 0000000..160999d
 --- /dev/null
 +++ b/launcher/src-tauri/src/overlay_profiles.rs
-@@ -0,0 +1,856 @@
+@@ -0,0 +1,942 @@
 +//! Optional F10 companion. The launcher owns JSON and the runner owns its own
 +//! VPC changes. A request is published after VPC + INI + selected.txt commit.
 +//! Serialise launcher-side writes using Launcher::settings_io.
@@ -271,6 +271,35 @@ index 0000000..c47056c
 +    values
 +}
 +
++fn assignment(line: &str) -> Option<&str> {
++    let (key, _) = line.trim_start_matches('\u{feff}').split('#').next()?.split_once('=')?;
++    Some(key.trim())
++}
++
++// Keep this PC's keyboard enable switch across profiles, even when importing
++// pre-0.9.2 snapshots which still include it. Preserve INI comments and aliases.
++fn portable_bindings(text: &str) -> String {
++    text.trim_start_matches('\u{feff}')
++        .split_inclusive('\n')
++        .filter(|line| !assignment(line).is_some_and(|k| k.eq_ignore_ascii_case("Enabled")))
++        .collect()
++}
++
++fn restore_bindings(local: &str, profile: &str) -> String {
++    let mut result = portable_bindings(profile);
++    for aliases in [&["Enabled"][..], &["GasRiseMs", "gas_rise_ms"], &["GasFallMs", "gas_fall_ms"]] {
++        let matches = |s: &str| assignment(s).is_some_and(|k| aliases.iter().any(|a| k.eq_ignore_ascii_case(a)));
++        if !result.lines().any(matches) {
++            if let Some(line) = local.lines().rev().find(|line| matches(line)) {
++                if !result.ends_with('\n') { result.push('\n'); }
++                result.push_str(line.trim_start_matches('\u{feff}'));
++                result.push('\n');
++            }
++        }
++    }
++    result
++}
++
 +impl Vpc {
 +    fn parse(text: &str) -> Result<Self> {
 +        let utf8 = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
@@ -293,10 +322,10 @@ index 0000000..c47056c
 +            .collect();
 +        Ok(Self {
 +            name: name.into(),
-+            values: settings::parse(&body),
++            values: settings::parse(&body).into_iter().filter(|(k, _)| settings::in_profiles(k)).collect(),
 +            key: key.into(),
 +            extras,
-+            bindings: bindings.to_owned(),
++            bindings: portable_bindings(bindings),
 +        })
 +    }
 +    fn encode(&self, name: &str, values: &Values) -> String {
@@ -304,7 +333,7 @@ index 0000000..c47056c
 +        let mut out = format!("VPC1 {name}\nmenu_key={key}\n");
 +        for def in settings::SETTINGS
 +            .iter()
-+            .filter(|d| !d.at_launch() && !d.ini_only())
++            .filter(|d| !d.at_launch() && !d.ini_only() && d.in_profiles())
 +        {
 +            let value = values
 +                .get(def.key)
@@ -317,7 +346,7 @@ index 0000000..c47056c
 +        }
 +        out.push_str(&self.extras);
 +        out.push_str(SPLIT);
-+        out.push_str(&self.bindings);
++        out.push_str(&portable_bindings(&self.bindings));
 +        out
 +    }
 +}
@@ -611,7 +640,8 @@ index 0000000..c47056c
 +                    "profile-duplicate"
 +                );
 +                let mut effective = v;
-+                if !effective.bindings.trim().is_empty() {
++                if effective.bindings.lines().any(|line| assignment(line).is_some()) {
++                    effective.bindings = restore_bindings(&current.bindings, &effective.bindings);
 +                    let keys = crate::bindings::parse(&effective.bindings)?;
 +                    ensure!(!keys.keys.is_empty(), "invalid-profile");
 +                    writes.plan(
@@ -736,6 +766,62 @@ index 0000000..c47056c
 +            assert_eq!(lookup(&bridge.path("Натив").unwrap()).key,vk);
 +            assert_eq!(fs::read_to_string(&file).unwrap(),vk);
 +        }
++    }
++
++    #[test]
++    fn shared_profiles_preserve_local_controller_bindings_and_mod_profiles_v092() {
++        let folder = tempfile::tempdir().unwrap();
++        let root = folder.path();
++        let (bridge, mut cfg) = setup(root);
++        let mods = root.join("mod-profiles.json");
++        let mod_state = r#"{"active":"Rain","profiles":{"Rain":{}}}"#;
++        put(&mods, mod_state);
++        cfg.launch.dlss_preset = "K".into();
++        cfg.launch.rr_preset = "F".into();
++        cfg.save(root).unwrap();
++        let local = Values::from([
++            ("controller_remap_cross".into(), "triangle / Y".into()),
++            ("controller_speaker".into(), "both".into()),
++        ]);
++        let live = settings::save(&cfg.paths.data_dir, &local).unwrap();
++        assert_eq!(live, local);
++        bridge.bootstrap(root, &mut cfg).unwrap();
++        let original = bridge.path("Натив").unwrap();
++        assert!(!fs::read_to_string(&original).unwrap().contains("controller_"));
++        let (mut second, _) = bridge.edit(root, cfg, Action::Create("Copy".into())).unwrap();
++        second.launch.dlss_preset = "J".into();
++        second.launch.rr_preset = "D".into();
++        second.save(root).unwrap();
++        put(&original, "VPC1 Натив\nmenu_key=121\ncontroller_speaker=main\n\n[bindings]\nEnabled = 1\nA = Enter\n");
++        put(&second.paths.bindings, "Enabled = 0\nA = W\ngas_rise_ms = 550\nGasFallMs = 180 # local\n");
++        let (active, after) = bridge.edit(root, second, Action::Select("Натив".into())).unwrap();
++        assert_eq!(after, local);
++        assert_eq!(active.launch.dlss_preset, "K");
++        assert_eq!(active.launch.rr_preset, "F");
++        assert_eq!(active.profiles["Copy"].launch.rr_preset, "D");
++        let actual = fs::read_to_string(&active.paths.bindings).unwrap();
++        let read = crate::bindings::parse(&actual).unwrap();
++        assert!(!read.enabled);
++        assert_eq!(read.gas_rise_ms, 550);
++        assert!(actual.contains("GasFallMs = 180 # local"));
++        assert!(actual.contains("A = Enter"));
++        let synced = fs::read_to_string(&original).unwrap();
++        assert!(!synced.contains("Enabled =") && !synced.contains("controller_"));
++        assert!(synced.contains("gas_rise_ms = 550"));
++        assert_eq!(fs::read_to_string(mods).unwrap(), mod_state);
++    }
++
++    #[test]
++    fn explicit_keyboard_gas_takes_precedence_over_legacy_fallback() {
++        let text = restore_bindings(
++            "\u{feff}Enabled = 1\r\nGasRiseMs = 500\r\ngas_fall_ms = 100\r\n",
++            "ENABLED=0\nA = Enter\ngas_rise_ms = 0\nGasFallMs = 0",
++        );
++        let parsed = crate::bindings::parse(&text).unwrap();
++        assert!(parsed.enabled);
++        assert_eq!(parsed.gas_rise_ms, 0);
++        assert!(text.contains("GasFallMs = 0"));
++        assert!(!text.contains("500") && !text.contains("100"));
 +    }
 +
 +    #[test]
@@ -1036,10 +1122,10 @@ index 39ea27d..22f39e0 100644
  
  pub(crate) use crate::config::validate_path as check_path;
 diff --git a/launcher/src-tauri/src/process/environment.rs b/launcher/src-tauri/src/process/environment.rs
-index 0bb0e13..502fc7c 100644
+index a8701a3..de0c9cf 100644
 --- a/launcher/src-tauri/src/process/environment.rs
 +++ b/launcher/src-tauri/src/process/environment.rs
-@@ -261,6 +261,12 @@ fn build_for_adapter(
+@@ -263,6 +263,12 @@ fn build_for_adapter(
          .stdout(Stdio::piped())
          .stderr(Stdio::piped());
      child.env("LARP_LOG", "info").env("NO_COLOR", "1");
@@ -1053,10 +1139,10 @@ index 0bb0e13..502fc7c 100644
          return Ok(child);
      }
 diff --git a/launcher/src-tauri/src/process/runner.rs b/launcher/src-tauri/src/process/runner.rs
-index af8fa56..909851f 100644
+index 592573f..1d3eb98 100644
 --- a/launcher/src-tauri/src/process/runner.rs
 +++ b/launcher/src-tauri/src/process/runner.rs
-@@ -210,7 +210,11 @@ impl Runner {
+@@ -236,7 +236,11 @@ impl Runner {
          self.check_cancelled()?;
          let overrides = if kind == Kind::Play {
              let changes = ctx.settings_changes(&config, changes);
@@ -1069,8 +1155,21 @@ index af8fa56..909851f 100644
          } else {
              None
          };
+diff --git a/launcher/src-tauri/src/process/tests_evidence.rs b/launcher/src-tauri/src/process/tests_evidence.rs
+index 391d50a..9aa014b 100644
+--- a/launcher/src-tauri/src/process/tests_evidence.rs
++++ b/launcher/src-tauri/src/process/tests_evidence.rs
+@@ -1122,7 +1122,7 @@ fn other_crashes_keep_their_own_explanation() {
+ /// The launcher reads the runtime's own line: both must stay the same.
+ #[test]
+ fn the_refusal_is_read_as_the_runtime_writes_it() {
+-    let source = include_str!("../../../../crates/larp-hle/src/modules/xmem.rs");
++    let source = include_str!("../../../../crates/larp-hle/src/modules/xmem.rs").replace("\r\n", "\n");
+     let from = source.find("                size,\n                kind = format_args!(\"{kind:#x}\"),\n                flags = format_args!(\"{flags:#x}\"),\n                constrained,\n                error,\n                \"XMemVirtualAlloc: failed\"");
+     assert!(from.is_some());
+     assert!(source.contains("const ADDRESS_32BIT: u64 = 4;"));
 diff --git a/launcher/src-tauri/src/process/tests_launch.rs b/launcher/src-tauri/src/process/tests_launch.rs
-index b5a2b77..74398a2 100644
+index 796b5fe..66af895 100644
 --- a/launcher/src-tauri/src/process/tests_launch.rs
 +++ b/launcher/src-tauri/src/process/tests_launch.rs
 @@ -30,7 +30,8 @@ fn playtest_migrates_legacy_launch_settings_like_gui_without_saving() {
@@ -1083,24 +1182,11 @@ index b5a2b77..74398a2 100644
          cfg.paths.larp_exe = root.join("larp.exe");
          cfg.launch.rt = "off".into();
          cfg.launch.subrender_workers = workers;
-diff --git a/launcher/src-tauri/src/profiles.rs b/launcher/src-tauri/src/profiles.rs
-index 9594843..f39bb93 100644
---- a/launcher/src-tauri/src/profiles.rs
-+++ b/launcher/src-tauri/src/profiles.rs
-@@ -282,7 +282,7 @@ fn has_visible_name(name: &str) -> bool {
-     VISIBLE.is_match(name)
- }
- 
--fn valid_name(name: &str) -> Result<()> {
-+pub(crate) fn valid_name(name: &str) -> Result<()> {
-     ensure!(
-         has_visible_name(name) && name.chars().count() <= 40 && !name.contains(char::is_control),
-         "profile-name"
 diff --git a/launcher/src/main.ts b/launcher/src/main.ts
-index a5e7cda..f9f62d1 100644
+index 9b85002..335e910 100644
 --- a/launcher/src/main.ts
 +++ b/launcher/src/main.ts
-@@ -84,11 +84,13 @@ import {
+@@ -86,11 +86,13 @@ import {
    updateSystemBadge,
    updateTopbarLiveChip,
  } from './shell'
@@ -1115,7 +1201,7 @@ index a5e7cda..f9f62d1 100644
    type Hardware,
    type LaunchOptions,
    type LogFilter,
-@@ -110,6 +112,48 @@ import './redesign.css'
+@@ -112,6 +114,48 @@ import './redesign.css'
  import './brand-dawn.css'
  import { showRow, stepRow } from './pages/settings/selector'
  
@@ -1164,7 +1250,7 @@ index a5e7cda..f9f62d1 100644
  function wireEvents(): void {
    app.addEventListener('click', async event => {
      const target = event.target as HTMLElement
-@@ -652,7 +696,11 @@ async function detectHardware(): Promise<void> {
+@@ -680,7 +724,11 @@ async function detectHardware(): Promise<void> {
  }
  
  state.runtimeAuto = createRuntimeAuto()

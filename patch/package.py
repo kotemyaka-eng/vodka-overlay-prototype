@@ -37,7 +37,6 @@ patched=[
     Path('crates/larp-hle/src/settings.rs'),
     Path('crates/larp-hle/src/settings/menu.rs'),
     Path('crates/larp-hle/src/settings/menu/change.rs'),
-    Path('crates/larp-hle/src/settings/menu/controls.rs'),
     Path('crates/larp-hle/src/settings/menu/framegen.rs'),
     Path('crates/larp-hle/src/settings/menu/input.rs'),
     Path('crates/larp-hle/src/settings/menu/tests.rs'),
@@ -53,6 +52,7 @@ extra=[
     Path('crates/larp-gpu/src/overlay/pc.rs'),
     Path('crates/larp-hle/src/settings/experiments.rs'),
     Path('crates/larp-hle/src/settings/menu/modern.rs'),
+    Path('crates/larp-hle/src/settings/menu/desktop_pad.rs'),
     Path('crates/larp-hle/src/settings/menu/presets.rs'),
     Path('crates/larp-hle/src/settings/menu/ru.rs'),
 ]

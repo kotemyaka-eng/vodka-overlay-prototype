@@ -17,6 +17,7 @@ class PanelCheck {
     }
     [STAThread] static void Main(){
         Require(PanelWindow.LogicalButtons(2,false)==2&&PanelWindow.LogicalButtons(4,true)==2&&PanelWindow.LogicalButtons(34,true)==36,"primary mouse button in fullscreen");
+        Check92();
         Check91();
         Check90();
         Check81();
@@ -72,6 +73,64 @@ class PanelCheck {
         p.ActionKey(2);p.SetIndex(0);Require(p.height==580,"hide descriptions");
         p.ActionKey(2);p.ActionKey(16);Require(commands.Last()=="KEY","change hotkey");
         var restored=new SettingsPanel(file);Require(restored.height==580&&restored.scale==115&&!restored.motion,"load UI settings");
+    }
+    static void Check92(){
+        string ini=Path.GetFullPath("sample/test92-"+Guid.NewGuid().ToString("N")+".ini");
+        var p=new SettingsPanel(ini){cpu="Core Ultra 7 270K Plus",gpu="GeForce RTX 5070 Ti",ram="64",vram="16"};
+        var sent=new List<string>();p.Send=sent.Add;
+        var rows=File.ReadAllLines("sample/menu92.tsv");
+        foreach(var line in rows)p.Receive(line);
+        p.Receive("PRESETS\tНатив\tНатив\tУльтра");p.Receive("SYNC\t1");p.Receive("SHOW");
+        var left=System.Windows.Input.MouseButton.Left;
+        Action<int,int> click=(x,y)=>p.PointerDown(new Point(x,y),x,left,true,y);
+        p.Go(5);
+        Require(p.hasDevices&&p.device==-1&&p.List[5].Id=="c54","0.9.2 keyboard / keyboard gas");
+        p.PointerMove(new Point(265,347),265);
+        Render(p,"sample/keyboard92.png");
+        sent.Clear();p.SetIndex(3);Require(sent.Contains("SET c54 3"),"700 ms gas");
+        click(589,90);
+        Require(p.device==0&&p.List.Count==13&&p.List[0].Id=="p0","gamepad tab and on foot");
+        Render(p,"sample/pad92.png");
+        click(655,90);Render(p,"sample/groups92.png");click(650,167);
+        Require(p.device==1&&p.List[0].Id=="p12","driving group");
+        Render(p,"sample/driving92.png");
+        click(745,137);Require(p.Picking,"gamepad choice opens");
+        sent.Clear();click(690,p.pickY+p.PickHeight*6+9);
+        Require(sent.Contains("SET p12 6"),"select LT/L2 by pointer");
+        foreach(var line in rows)p.Receive(line);
+        Require(p.device==1&&p.Current.Id=="p12","gamepad selection survives snapshot");
+        p.SetQuery("Плавный газ");Require(p.Current.Id=="c54","gas found while on gamepad");
+        p.SetQuery("Ручной тормоз");Require(p.List.Any(r=>r.Id=="p14"),"search across gamepad groups");
+        p.SetQuery("");Require(p.device==1&&p.Current.Id=="p12","clear restores previous group");
+        p.ActionKey(1);p.ActionKey(8);p.ActionKey(16);p.ActionKey(2);p.ActionKey(16);
+        Require(p.device==2,"arrows and enter select boat");
+        sent.Clear();click(690,634);p.ActionKey(16);
+        Require(sent.SequenceEqual(new[]{"RESET 10"}),"pad reset isolated from keyboard");
+        int checkedRows=0;
+        foreach(bool en in new[]{false,true}){
+            p.SetMenuLanguage(en);
+            click(410,90);Require(p.device==-1,"keyboard tab");
+            if(en)Render(p,"sample/keyboard92en.png");
+            click(581,90);
+            int gamepadRows=0;
+            for(int i=0;i<11;i++){
+                click(680,90);click(670,116+i*34+14);
+                Require(p.device==i&&p.List.Count>0,"group "+i+" "+(en?"EN":"RU"));
+                if(i==1&&en)Render(p,"sample/driving92en.png");
+                if(i==6)Render(p,en?"sample/haptics92en.png":"sample/haptics92.png");
+                if(i==8)Render(p,en?"sample/speaker92en.png":"sample/speaker92.png");
+                if(i==9)Render(p,en?"sample/touch92en.png":"sample/touch92.png");
+                if(i==0&&en)Render(p,"sample/pad92en.png");
+                foreach(var r in p.List){
+                    if(SettingsPanel.ChoiceBar.Measure(r.Title,p.LabelSize(r))>p.LabelWidth(r))throw new Exception("overflow "+r.Title);
+                    if(r.Kind=="choice"&&r.Values.Length>22)throw new Exception("list height "+r.Key);
+                    RequireNoDuplicateKey(r);gamepadRows++;checkedRows++;
+                }
+            }
+            Require(gamepadRows==80,"42 controller actions, 34 device settings and 4 stick controls");
+        }
+        Require(checkedRows==160,"gamepad label checks both locales");
+        File.Delete(ini);
     }
     static void Check91(){
         string ini=Path.GetFullPath("sample/test91-"+Guid.NewGuid().ToString("N")+".ini");

@@ -15,7 +15,7 @@ internal sealed partial class SettingsPanel {
 
     void FocusSearch(bool replace){
         if(dialog!=0||busy||serviceConfirm||waiting!=""||drag||moving)return;
-        confirm=false;notice="";gamepad=false;
+        groupPick=deviceFocus=-1;confirm=false;notice="";gamepad=false;
         if(!searchFocus)Send("NAMING 1");
         searchFocus=true;selectQuery=replace&&query.Length>0;
         InvalidateVisual();
@@ -89,6 +89,7 @@ internal sealed partial class SettingsPanel {
             case "control17":return "подтвердить принять";
             case "control19":return "прыгать залезть";
             case "control23":return "приседать сесть";
+            case "control54":return "газ ускорение набор скорости throttle keyboard gas ramp W";
             case "control32":return "гудок";
             case "control36":return "самолет тангаж вперед";
             case "control37":return "самолет тангаж назад";
@@ -111,7 +112,7 @@ internal sealed partial class SettingsPanel {
         string key;
         bool translated=keyNames.TryGetValue(term,out key);
         if(!translated)key=term;
-        bool bind=r.Kind=="bind";
+        bool bind=r.Kind=="bind"||r.Id.StartsWith("p");
         if(bind&&Norm(r.Value).Split(new[]{',',' ','/','+'},StringSplitOptions.RemoveEmptyEntries).Contains(key))return 0;
         if(translated||keyNames.ContainsValue(key)||(term.Length==1&&term[0]>='a'&&term[0]<='z'))return 99;
         var a=r.original;
@@ -119,6 +120,8 @@ internal sealed partial class SettingsPanel {
         string title=Norm(r.Title),other=both?Norm(a[english?5:9]):"";
         if(title.StartsWith(term)||other.StartsWith(term))return 1;
         string names=title+" "+other;
+        int pad=PadGroup(r);
+        if(pad>=0)names+=" геймпад контроллер gamepad controller xbox playstation "+Norm(padRu[pad]+" "+padEn[pad])+(pad>=6?" dualsense":"");
         if(words.All(names.Contains))return 2;
         string keywords=names+" "+Norm(Aliases(r)+" "+r.Key.Replace('_',' '))+(bind?" бинд клавиша bind "+Norm(r.Value):"");
         if(words.All(keywords.Contains))return 3;
@@ -189,6 +192,6 @@ internal sealed partial class SettingsPanel {
         if(start>=0&&part.Length>0&&start+part.Length<=r.Title.Length)text.SetForegroundBrush(accent,start,part.Length);
         dc.DrawText(text,new Point(236,y+5));
         Symbol(dc,r.Page,236,y+32,14,dim);
-        Text(dc,r.Page==Service?L("Обслуживание","Maintenance"):L(nav[r.Page],enNav[r.Page]),256,y+27,width-20,24,13,dim);
+        Text(dc,PadGroup(r)>=0?L("Геймпад · ","Gamepad · ")+GroupTitle(PadGroup(r)):r.Page==Service?L("Обслуживание","Maintenance"):L(nav[r.Page],enNav[r.Page]),256,y+27,width-20,24,13,dim);
     }
 }
