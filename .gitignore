@@ -11,3 +11,8 @@
 /ui/sample/*.ini
 /ui/sample/*.position
 /examples/nativeview/target/
+
+/lmb/source/
+/lmb/installer/*.exe
+/lmb/installer/*.zip
+/lmb/installer/BuildHashes.cs

@@ -1,0 +1,1 @@
+internal static class PatchVersion { public const string Number="0.9.2"; public const string File=Number+".3"; }
