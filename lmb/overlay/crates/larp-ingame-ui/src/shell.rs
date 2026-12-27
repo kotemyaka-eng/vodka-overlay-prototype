@@ -56,6 +56,12 @@ pub mod node {
     pub const ACH_CTRL_POSITION: u32 = 227;
     pub const ACH_CTRL_SECRETS: u32 = 228;
     pub const ACH_CTRL_TEST_TOAST: u32 = 229;
+    pub const ACH_GEAR:u32=230;
+    pub const ACH_CUP:u32=231;
+    pub const ACH_GROUP:u32=232;
+    pub const ACH_MODE:u32=240;
+    pub const ACH_POSITION:u32=250;
+    pub const ACH_VOLUME:u32=260;
     pub const ACH_ROW_BASE: u32 = 1000;
 }
 
@@ -316,6 +322,7 @@ pub struct OverlayShell {
     input: InputController,
     telemetry: Telemetry,
     status: PerfStatus,
+    nr_activity: crate::telemetry::NrActivity,
     display: DisplayInfo,
     pause: GamePauseState,
     now: f64,
@@ -362,6 +369,8 @@ pub struct OverlayShell {
     prewarm_only: bool,
     ach_toast: AchToastState,
     achievements: AchievementsSnapshot,
+    prize: crate::achievements::AchPanel,
+    volume_drag:Option<(f32,f32)>,
     ach_filter: AchievementFilter,
     ach_scroll_px: f32,
     ach_scroll_manual: bool,
@@ -399,6 +408,7 @@ impl OverlayShell {
             input: InputController::new(),
             telemetry: Telemetry::new(),
             status: PerfStatus::default(),
+            nr_activity: Default::default(),
             display,
             pause: GamePauseState::Playing,
             now: t,
@@ -445,6 +455,7 @@ impl OverlayShell {
             prewarm_only: false,
             ach_toast: AchToastState::new(t),
             achievements: AchievementsSnapshot::default(),
+            prize: Default::default(),volume_drag:None,
             ach_filter: AchievementFilter::All,
             ach_scroll_px: 0.0,
             ach_scroll_manual: false,
@@ -477,7 +488,8 @@ impl OverlayShell {
         }
         self.open_sheet(t);
         if self.sheet_open {
-            self.set_tab(Tab::Achievements, t);
+            self.prize=Default::default();
+            self.vp_tab(7, t);
             self.tab_pos.set(Tab::Achievements.index() as f32, t, true);
         }
     }
@@ -632,6 +644,10 @@ impl OverlayShell {
         self.telemetry.push_frame_sample(sample);
     }
 
+    pub fn set_nr_activity(&mut self, activity:crate::telemetry::NrActivity){
+        self.nr_activity=activity;
+    }
+
     pub fn set_perf_status(&mut self, status: PerfStatus) {
         self.status = status;
     }
@@ -661,6 +677,7 @@ impl OverlayShell {
     }
 
     fn relayout(&mut self) {
+        self.prize.hover=None;
         self.layout += 1;
         self.hover = None;
     }
@@ -683,6 +700,16 @@ impl OverlayShell {
 
     pub fn handle(&mut self, ev: InputEvent, host: &mut dyn OverlayHost) -> Routed {
         let t = ev.t.max(self.now);
+        if let Some((origin,step))=self.volume_drag{
+            match ev.kind{
+                InputKind::PointerMove{x,..} if self.sheet_open&&self.prize.options&&!self.popup=>{
+                    let value=((x-origin)/step).round().clamp(0.,10.) as u8*10;
+                    self.edit_ach_settings(t,host,|cfg|cfg.volume=value);
+                }
+                InputKind::PointerButton{..}|InputKind::FocusLost=>self.volume_drag=None,
+                _=>{}
+            }
+        }
         if let Some([dx,dy])=self.drag{
            match ev.kind{
            InputKind::PointerMove{x,y}=>{let (fw,fh)=self.last_spec.map(|s|(s.width as f32,s.height as f32)).unwrap_or((1920.,1080.));let k=(fw/860.).min(fh/690.).min(1.);self.origin=[(x-dx).clamp(12.*k,fw-832.*k),(y-dy).clamp(12.*k,fh-668.*k)];self.relayout();},
@@ -747,6 +774,8 @@ impl OverlayShell {
             && let Some(snap) = host.achievements_snapshot()
         {
             self.achievements = snap;
+            self.prize.first=self.prize.first.min(self.prize_list().len.saturating_sub(crate::achievements::PAGE_ROWS));
+            self.clamp_focus(t,true);self.relayout();
         }
         self.ach_toast.tick(t, self.reduce_motion(), host);
     }
@@ -808,6 +837,7 @@ impl OverlayShell {
         if let Some(snap) = host.achievements_snapshot() {
             self.achievements = snap;
             if !self.achievements_enabled() && self.tab == Tab::Achievements {
+                self.page=8;self.prize=Default::default();
                 self.tab = Tab::OverlayHud;
                 self.tab_pos.set(Tab::OverlayHud.index() as f32, t, true);
             }
@@ -832,6 +862,7 @@ impl OverlayShell {
         if !self.sheet_open {
             return;
         }
+        self.volume_drag=None;self.prize.trophy=false;self.prize.hover=None;
         self.typing=false;self.popup=false;self.waiting=None;self.drag=None;self.naming=0;
         self.sheet_open = false;
         self.exit_confirm = false;
@@ -841,12 +872,70 @@ impl OverlayShell {
         self.sheet.set(0.0, t, false);
     }
 
-    fn ach_filtered_count(&self) -> usize {
-        self.achievements.filtered_count(self.ach_filter)
+    fn prize_list(&self)->crate::achievements::AchList<'_>{
+        crate::achievements::AchList::new(&self.achievements,self.ach_filter,self.prize.expanded)
     }
 
+    fn ach_filtered_count(&self) -> usize { self.prize_list().count() }
+
     fn ach_ctrl_base(&self) -> usize {
-        1 + self.ach_filtered_count()
+        if self.prize.options{0}else{1+self.ach_filtered_count()}
+    }
+
+    fn prize_options(&mut self,t:f64){
+        self.prize.trophy=false;
+        self.prize.error=false;self.volume_drag=None;
+        if self.prize.options{
+            self.prize.options=false;
+            let f=self.prize.last_focus.min(self.ach_filtered_count()+2);
+            self.set_focus(f,t,true);
+        }else{
+            self.prize.last_focus=self.focus;
+            self.prize.options=true;
+            self.set_focus(0,t,true);
+        }
+        self.input.reset_held();
+        self.relayout();
+    }
+    fn prize_group(&mut self,t:f64){
+        if self.prize_list().group()==0{return}
+        self.prize.expanded=!self.prize.expanded;
+        self.prize.first=0;
+        self.set_focus(1,t,true);
+        self.relayout();
+    }
+    fn prize_activate(&mut self,t:f64,host:&mut dyn OverlayHost){
+        if self.prize.options{
+            if self.focus<ACH_CTRL_COUNT {self.ach_step_control(self.focus,1,true,t,host);}
+            else{self.prize_options(t)}
+            return;
+        }
+        let count=self.ach_filtered_count();
+        if self.focus==0{self.set_ach_filter(self.ach_filter.step(1),t)}
+        else if self.focus==count+1{self.prize_options(t)}
+        else if self.focus==count+2{self.prize.trophy=!self.prize.trophy;self.relayout()}
+        else if self.focus==1&&self.prize_list().group()!=0{self.prize_group(t)}
+    }
+    fn prize_nav(&mut self,dir:Dir,t:f64,host:&mut dyn OverlayHost){
+        let size=if self.prize.options{ACH_CTRL_COUNT+1}else{self.ach_filtered_count()+3};
+        let index=self.focus.min(size-1);
+        self.prize.trophy=false;
+        self.prize.hover=None;
+        match dir{
+            Dir::Up=>self.set_focus((index+size-1)%size,t,true),
+            Dir::Down=>self.set_focus((index+1)%size,t,true),
+            Dir::Left|Dir::Right=>{
+                let d=if dir==Dir::Left{-1}else{1};
+                if self.prize.options{
+                    if index<5{self.ach_step_control(index,d,index!=2,t,host)}
+                }else if index==1&&self.prize_list().group()>0{
+                    if self.prize.expanded!=(d>0){self.prize_group(t)}
+                }else{
+                    self.set_focus(0,t,true);
+                    self.set_ach_filter(self.ach_filter.step(d),t);
+                }
+            }
+        }
     }
 
     fn footer_slot_base(&self) -> usize {
@@ -866,22 +955,18 @@ impl OverlayShell {
         self.focus = i;
         let instant = instant || self.reduce_motion();
         self.focus_y.set(i as f32 * ROW_H, t, instant);
-        if self.tab == Tab::Achievements && i >= 1 && i <= self.ach_filtered_count() {
-            self.ach_scroll_manual = false;
-            let row_idx = i - 1;
-            let row_top = row_idx as f32 * paint::ACH_ROW_H;
-            let row_bottom = row_top + paint::ACH_ROW_H - 6.0;
-            let est_view_h = 384.0;
-            if row_top < self.ach_scroll_px {
-                self.ach_scroll_px = row_top;
-            } else if row_bottom > self.ach_scroll_px + est_view_h {
-                self.ach_scroll_px = row_bottom - est_view_h;
+        if self.tab==Tab::Achievements&&!self.prize.options{
+            let list=self.prize_list();let group=list.group();let len=list.len;
+            if i>group && i<=group+len{
+                let row=i-1-group;
+                self.prize.first=self.prize.first.min(row).max((row+1).saturating_sub(crate::achievements::PAGE_ROWS));
             }
         }
     }
 
     fn clamp_focus(&mut self, t: f64, instant: bool) {
-        let max = self.focus_slots().saturating_sub(1);
+        let max=if self.tab!=Tab::Achievements{self.focus_slots().saturating_sub(1)}
+                else if self.prize.options{ACH_CTRL_COUNT}else{self.ach_filtered_count()+2};
         self.set_focus(self.focus.min(max), t, instant);
     }
 
@@ -937,7 +1022,12 @@ impl OverlayShell {
             return;
         }
         self.end_search(t);
+        self.page=match tab{
+            Tab::DisplayHdr=>0,Tab::Graphics if matches!(self.page,1..=4)=>self.page,
+            Tab::Graphics=>1,Tab::Controls=>5,Tab::Experimental=>6,Tab::Achievements=>7,Tab::OverlayHud=>8
+        };
         self.tab = tab;
+        self.prize=Default::default();
         self.input.reset_held();
         self.relayout();
         self.tab_pos
@@ -1070,7 +1160,7 @@ impl OverlayShell {
                         self.achievements.settings.enabled = v == value::ON;
                     }
                     if !self.achievements_enabled() && self.tab == Tab::Achievements {
-                        self.set_tab(Tab::OverlayHud, t);
+                        self.vp_tab(8,t);
                     }
                 }
                 _ => {}
@@ -1199,15 +1289,18 @@ impl OverlayShell {
 
     fn scroll(&mut self, notches: i8, t: f64) {
         if self.tab == Tab::Achievements {
-            let count = self.ach_filtered_count();
-            if count == 0 {
-                return;
+            if self.prize.options{
+                let i=(self.focus as i32-i32::from(notches)).clamp(0,ACH_CTRL_COUNT as i32)as usize;
+                self.set_focus(i,t,true);
+            }else{
+                let list=self.prize_list();let n=list.len;let group=list.group();
+                if n==0{return}
+                let first=(self.prize.first as i32-i32::from(notches)).clamp(0,n.saturating_sub(crate::achievements::PAGE_ROWS)as i32)as usize;
+                self.prize.first=first;
+                let start=first+1+group;
+                self.set_focus(self.focus.clamp(start,(start+4).min(n+group)),t,true);
+                self.relayout();
             }
-            let content = count as f32 * paint::ACH_ROW_H;
-            let max_scroll = (content - 240.0).max(0.0);
-            self.ach_scroll_px = (self.ach_scroll_px - f32::from(notches) * paint::ACH_ROW_H)
-                .clamp(0.0, max_scroll);
-            self.ach_scroll_manual = true;
             return;
         }
         let n = self.rows().len();
@@ -1223,6 +1316,7 @@ impl OverlayShell {
             return;
         }
         self.ach_filter = filter;
+        self.prize.first=0;self.prize.expanded=false;self.prize.trophy=false;self.focus=0;
         self.ach_scroll_px = 0.0;
         self.ach_scroll_manual = false;
         self.relayout();
@@ -1241,8 +1335,13 @@ impl OverlayShell {
         if next == self.achievements.settings {
             return;
         }
-        self.achievements.settings = next;
-        let _ = host.set_achievement_settings(next);
+        self.prize.error=host.set_achievement_settings(next).is_err();
+        if !self.prize.error{
+            if next.hide_secrets!=self.achievements.settings.hide_secrets{
+                self.prize.expanded=false;self.prize.first=0;self.prize.last_focus=0;
+            }
+            self.achievements.settings=next;
+        }
         self.relayout();
         self.clamp_focus(t, true);
     }
@@ -1264,7 +1363,8 @@ impl OverlayShell {
             3 => self.edit_ach_settings(t, host, |s| s.position = s.position.step(delta)),
             4 => self.edit_ach_settings(t, host, |s| s.hide_secrets = !s.hide_secrets),
             5 => {
-                if host.trigger_test_achievement_toast().is_ok() {
+                self.prize.error=host.trigger_test_achievement_toast().is_err();
+                if !self.prize.error {
                     self.poll_achievements(t, host);
                 }
             }
@@ -1405,22 +1505,9 @@ impl OverlayShell {
             Action::Scroll(notches) => self.scroll(notches, t),
             Action::Activate if self.typing => self.typing = false,
             Action::Activate => {
-                if self.tab == Tab::Achievements {
-                    if self.focus == 0 {
-                        self.set_ach_filter(self.ach_filter.step(1), t);
-                    } else if self.focus >= self.ach_ctrl_base()
-                        && self.focus < self.ach_ctrl_base() + ACH_CTRL_COUNT
-                    {
-                        let idx = self.focus - self.ach_ctrl_base();
-                        self.ach_step_control(idx, 1, true, t, host);
-                    } else if self.exit_game_focused() {
-                        self.exit_game(t, host);
-                    } else if self.bundle_focused() {
-                        self.request_bug_bundle(t, host);
-                    } else if self.export_focused() {
-                        self.export_preset(t, host);
-                    }
-                } else {
+                if self.tab==Tab::Achievements {
+                    self.prize_activate(t,host);
+                }else{
                     match self.focused() {
                         Some(id) => self.step(id, 1, true, t, host),
                         None if self.exit_game_focused() => self.exit_game(t, host),
@@ -1433,11 +1520,13 @@ impl OverlayShell {
                     }
                 }
             }
+            Action::Back if self.tab==Tab::Achievements && self.prize.options=>self.prize_options(t),
+            Action::Back if self.tab==Tab::Achievements && self.prize.trophy=>{self.prize.trophy=false;self.set_focus(0,t,true);},
             Action::Back if self.typing || self.found.is_some() => self.end_search(t),
             Action::Back => self.close_sheet(t),
             Action::Search => {
                 if self.tab == Tab::Achievements {
-                    self.set_tab(Tab::Graphics, t);
+                    self.vp_tab(1,t);
                 }
                 self.typing = true;
             }
@@ -1451,6 +1540,7 @@ impl OverlayShell {
                     self.undo_fix(t, host);
                 }
             }
+            Action::ToggleMode if self.tab==Tab::Achievements=>self.prize_options(t),
             Action::ToggleMode => {
                 let next = match self.view_mode {
                     ViewMode::Simple => ViewMode::Advanced,
@@ -1463,6 +1553,7 @@ impl OverlayShell {
     }
 
     fn nav(&mut self, dir: Dir, t: f64, host: &mut dyn OverlayHost) {
+        if self.tab==Tab::Achievements{self.prize_nav(dir,t,host);return}
         let slots = self.focus_slots();
         match dir {
             Dir::Up if slots > 0 => self.set_focus((self.focus + slots - 1) % slots, t, false),
@@ -1473,18 +1564,7 @@ impl OverlayShell {
             Dir::Left if self.bundle_focused() => self.set_focus(self.export_slot(), t, false),
             Dir::Left | Dir::Right => {
                 let delta = if dir == Dir::Left { -1 } else { 1 };
-                if self.tab == Tab::Achievements {
-                    if self.focus == 0 {
-                        self.set_ach_filter(self.ach_filter.step(delta), t);
-                    } else if self.focus >= self.ach_ctrl_base()
-                        && self.focus < self.ach_ctrl_base() + ACH_CTRL_COUNT
-                    {
-                        let idx = self.focus - self.ach_ctrl_base();
-                        if idx < 5 {
-                            self.ach_step_control(idx, delta, idx != 2, t, host);
-                        }
-                    }
-                } else if let Some(id) = self.focused() {
+                if let Some(id) = self.focused() {
                     self.step(id, delta, id.spec().control != Control::Slider, t, host);
                 }
             }
@@ -1502,6 +1582,10 @@ impl OverlayShell {
     }
 
     fn hover_at(&mut self, x: f32, y: f32) {
+        if self.tab==Tab::Achievements{
+            self.prize.hover=self.presented.and_then(|shown|self.hit(x,y,shown.stamp)).map(|hit|hit.node);
+            self.prize.trophy=false;
+        }
         let row_end = node::ROW_BASE + SETTING_COUNT as u32;
         self.hover = self
             .presented
@@ -1552,7 +1636,7 @@ impl OverlayShell {
             6502=>{self.key_page=(self.key_page+1)%4;self.relayout()},
             6510..=6549=>{self.waiting=Some((hit.node-6510)as usize);self.relayout()},
             6101=>{self.failed=false;self.naming=0;self.typing=false;self.popup=!self.popup;self.relayout()},
-            6102=>{self.keys=false;self.typing=true;self.relayout()},
+            6102=>{if self.tab==Tab::Achievements{self.vp_tab(1,t)} self.keys=false;self.typing=true;self.relayout()},
             6103=>{self.end_search(t);self.relayout()},
             6104|6105=>{let code=if hit.node==6104{"ru"}else{"en"};larp_ui::i18n::set_language(code);if !cfg!(test)&&let Some(f)=larp_settings_core::profiles::langfile(){let _=std::fs::write(f,code);}self.relayout()},
             6110=>{self.naming=1;self.draft.clear();self.relayout()},
@@ -1580,6 +1664,25 @@ impl OverlayShell {
                 self.request_bug_bundle(t, host);
             }
             node::EXIT_GAME => self.exit_game(t, host),
+            node::ACH_GEAR=>self.prize_options(t),
+            node::ACH_CUP=>{self.prize.trophy=!self.prize.trophy;self.relayout()},
+            node::ACH_GROUP=>self.prize_group(t),
+            n if (node::ACH_MODE..node::ACH_MODE+3).contains(&n)=>{
+                use crate::achievements::AchievementToastsMode as Mode;
+                self.set_focus(0,t,true);
+                self.edit_ach_settings(t,host,|cfg|cfg.toasts=[Mode::Auto,Mode::On,Mode::Off][(n-node::ACH_MODE)as usize]);
+            }
+            n if (node::ACH_POSITION..node::ACH_POSITION+4).contains(&n)=>{
+                use crate::achievements::AchievementToastPosition as Pos;
+                self.set_focus(3,t,true);
+                self.edit_ach_settings(t,host,|cfg|cfg.position=[Pos::TopCenter,Pos::BottomCenter,Pos::TopRight,Pos::BottomRight][(n-node::ACH_POSITION)as usize]);
+            }
+            n if (node::ACH_VOLUME..node::ACH_VOLUME+11).contains(&n)=>{
+                self.set_focus(2,t,true);
+                let center=hit.rect.x+hit.rect.w*0.5;
+                self.volume_drag=Some((center-(n-node::ACH_VOLUME)as f32*hit.rect.w,hit.rect.w));
+                self.edit_ach_settings(t,host,|cfg|cfg.volume=((n-node::ACH_VOLUME)*10)as u8);
+            }
             node::ACH_FILTER_ALL => {
                 self.set_focus(0, t, false);
                 self.set_ach_filter(AchievementFilter::All, t);
@@ -1622,7 +1725,7 @@ impl OverlayShell {
                 self.set_focus(self.ach_ctrl_base() + 5, t, false);
                 self.ach_step_control(5, 1, true, t, host);
             }
-            n if (node::ACH_ROW_BASE..node::ACH_ROW_BASE + MAX_ACHIEVEMENTS as u32).contains(&n) => {
+            n if (node::ACH_ROW_BASE..node::ACH_ROW_BASE + MAX_ACHIEVEMENTS as u32+1).contains(&n) => {
                 let row_idx = (n - node::ACH_ROW_BASE) as usize;
                 if row_idx < self.ach_filtered_count() {
                     self.set_focus(1 + row_idx, t, false);
@@ -1756,6 +1859,7 @@ impl OverlayShell {
             hud_morph: self.hud_morph.value(t),
             stats: self.telemetry.stats(),
             status: self.status,
+            nr_activity:self.nr_activity,
             hint: if self.prewarm_only { 0.0 } else { self.hint.level(t) },
             notice: if self.prewarm_only { 0.0 } else { self.notice.level(t) },
             notice_kind: self.notice.kind,
@@ -1764,6 +1868,7 @@ impl OverlayShell {
             device: self.device(),
             prewarm: self.prewarm.view(t, self.reduce_motion()),
             achievements_enabled: self.achievements_enabled(),
+            prize: self.prize,
             ach_filter: self.ach_filter,
             ach_scroll_px: self.ach_scroll_px,
             ach_scroll_manual: self.ach_scroll_manual,
@@ -2119,7 +2224,7 @@ mod tests {
     #[test]
     fn the_graphics_preset_steps_over_empty_saved_slots_and_shows_saved_names() {
         let mut r = Rig::quiet();
-        r.host.saved = [Some("Mine"), None, Some("Theirs"), None];
+        r.host.saved[..4].copy_from_slice(&[Some("Mine"), None, Some("Theirs"), None]);
         r.open_settled();
         r.focus(SettingId::GraphicsPreset);
         let mut seen = Vec::new();
@@ -3715,10 +3820,9 @@ mod tests {
         r.pad(PadButton::DpadRight);
         assert_eq!(r.shell.achievement_filter(), AchievementFilter::All);
 
-        // Navigate down past 3 rows into settings strip: Toasts, Sound, Volume, Position, Secrets, Test Toast.
-        for _ in 0..4 {
-            r.pad(PadButton::DpadDown);
-        }
+        // Open notification settings with the same button as M on a keyboard.
+        r.pad(PadButton::Y);
+        assert!(r.shell.prize.options);
         // Toasts: Auto -> On
         r.pad(PadButton::DpadRight);
         assert_eq!(r.host.ach_settings_saved.last().unwrap().toasts, AchievementToastsMode::On);

@@ -374,3 +374,13 @@ mod tests {
         assert!((s.low1_fps - 50.0).abs() < 1e-3);
     }
 }
+
+/// Current game session. The next-launch toggle lives in Settings.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub enum NrActivity {
+    #[default] Off, Missing, NeedsDlss, Waiting, Active, ActiveFp8, ActiveFp16,
+    Driver, Unsupported, Unavailable, Failed,
+}
+impl NrActivity {
+    pub fn processing(self)->bool{matches!(self,Self::Active|Self::ActiveFp8|Self::ActiveFp16)}
+}

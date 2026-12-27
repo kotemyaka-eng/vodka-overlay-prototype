@@ -62,7 +62,7 @@ impl Demo {
     }
 }
 fn main(){
-    let bg=dusk(W,H);
+    let bg=dusk(W,H);if std::env::var_os("VP_NEURAL").is_some(){render_neural(&bg);return}if std::env::var_os("VP_AWARDS").is_some(){render_awards(&bg);return}
     if let Some(dir)=std::env::var_os("VP_THEME_TEST"){
         use larp_ui::appearance::{Choice,FILE,observe,current};
         let root=std::path::PathBuf::from(dir);
@@ -122,4 +122,121 @@ fn main(){
         b.key(Key::Tab);
         b.draw(&format!("F10-{tab}"),&bg);
     }
+}
+
+fn render_awards(bg:&Image) {
+    use larp_ingame_ui::{achievements::{AchList,AchievementsSnapshot,AchievementFilter,AchievementRowView,AchievementTier},line::Line,shell::node};
+    let mut snap=AchievementsSnapshot::default();
+    snap.settings.enabled=true;
+    snap.total_base=54;
+    snap.total_gamerscore=1000;
+    for line in include_str!("../../larp-hle/src/achievements/catalog.rs").lines().filter(|l|l.starts_with("    entry(")){
+        let Some((id,_))=line[10..].split_once(',') else{continue};
+        let num=if id=="PLATINUM_ID"{1000}else if let Ok(n)=id.parse::<u32>(){n}else{continue};
+        let quoted:Vec<_>=line.split('"').collect();
+        let fields:Vec<_>=quoted[4].trim_start_matches(", ").split(", ").collect();
+        snap.rows[snap.len]=AchievementRowView{
+            id:num,title:Line::format(format_args!("{}",quoted[1])),description:Line::format(format_args!("{}",quoted[3])),
+            gamerscore:fields[0].parse().unwrap(),hidden:line.ends_with("true),"),
+            max_value:fields[2].replace('_',"").parse().unwrap_or(54),
+            tier:if num==1000{AchievementTier::Mythic}else{AchievementTier::Bronze},..Default::default()
+        };
+        snap.len+=1;
+    }
+    assert_eq!(snap.len,55);
+    let list=AchList::new(&snap,AchievementFilter::All,false);
+    assert_eq!((list.total,list.len,list.secret_count),(54,40,14));
+    let mut demo=Demo::new(0);
+    demo.host.achievements=Some(snap);
+    demo.shell.open_achievements_tab(demo.t,&demo.host);
+    demo.t+=0.7;demo.shell.tick(demo.t,&mut demo.host);
+    assert_eq!(demo.shell.view().page,7);
+    demo.draw("F10-Achievements",bg);
+    demo.click(node::ACH_CUP);demo.draw("F10-Ach-Cup",bg);demo.click(node::ACH_CUP);
+    demo.click(node::ACH_GROUP);assert!(demo.shell.view().prize.expanded);
+    demo.draw("F10-Ach-Secrets",bg);
+    demo.shell.handle(InputEvent{t:demo.t,kind:InputKind::Wheel{notches:-100}},&mut demo.host);
+    assert_eq!(demo.shell.view().prize.first,49);
+    demo.draw("F10-Ach-End",bg);
+    demo.click(node::ACH_FILTER_UNLOCKED);
+    assert_eq!(demo.shell.achievement_filter(),AchievementFilter::Unlocked);
+    demo.draw("F10-Ach-Empty",bg);
+    demo.click(node::ACH_FILTER_ALL);demo.click(node::ACH_GEAR);
+    assert!(demo.shell.view().prize.options);
+    demo.draw("F10-Ach-Options",bg);
+    demo.click(node::ACH_CTRL_SOUND);
+    demo.click(node::ACH_VOLUME+7);
+    demo.click(node::ACH_POSITION+2);
+    demo.click(node::ACH_MODE+1);
+    demo.click(node::ACH_CTRL_SECRETS);
+    let prefs=demo.host.achievements.as_ref().unwrap().settings;
+    assert!(!prefs.hide_secrets&&!prefs.sound);
+    assert_eq!(prefs.volume,70);
+    assert_eq!(prefs.position.as_toml_str(),"top_right");
+    demo.key(Key::Escape);assert!(!demo.shell.view().prize.options);
+    demo.key(Key::M);demo.click(node::ACH_CTRL_TEST_TOAST);
+    assert_eq!(demo.host.ach_test_toasts,1);
+    assert_eq!(demo.host.achievements.as_ref().unwrap().unlocked_base,0);
+    demo.key(Key::Escape);demo.key(Key::Tab);assert_eq!(demo.shell.view().page,8);
+    let mut b=Demo::new(0);
+    for j in [0,1,14,18,19,20,21,22]{
+        snap.rows[j].percent=100;snap.rows[j].unlocked_date=Line::format(format_args!("25.12.2026"));
+        snap.unlocked_base+=1;snap.earned_gamerscore+=snap.rows[j].gamerscore as u32;
+    }
+    snap.rows[12].percent=32;snap.rows[13].percent=64;
+    b.host.achievements=Some(snap);
+    b.key(Key::F10);b.click(6207);
+    assert_eq!(b.shell.view().page,7);
+    b.draw("F10-Ach-Progress",bg);
+    b.click(node::ACH_FILTER_LOCKED);
+    b.draw("F10-Ach-Locked",bg);
+    larp_ui::i18n::set_language("en");
+    b.draw("F10-Ach-English",bg);
+    b.click(node::ACH_GEAR);b.draw("F10-Ach-Options-EN",bg);
+    for (width,height) in [(1024,640),(1280,720),(1366,768),(1920,1080),(2560,1440),(3840,2160)]{
+        let mut packet=FramePacket::with_capacity();let mut text=TextSystem::new();
+        for j in 0..2{
+            b.key(Key::M);let mask=b.shell.build(&mut packet,&mut text,OutputSpec::new(width,height,1),7000+j).unwrap();
+            assert!(mask!=0);
+            let cog=packet.hits().iter().find(|h|h.node==node::ACH_GEAR).unwrap().rect;
+            assert!(cog.x>=0.&&cog.y>=0.&&cog.right()<=width as f32&&cog.bottom()<=height as f32);
+        }
+    }
+    println!("PASS 54 + trophy, group, filters, wheel, direct entry, preview, pointer, six sizes and EN/RU");
+}
+
+fn render_neural(bg:&Image){
+    use larp_ingame_ui::{telemetry::NrActivity as N,shell::node,settings::When};
+    let mut demo=Demo::new(value::PERF_STYLE_MODERN);
+    let boot=Settings::defaults().with(SettingId::PerfHud,0).with(SettingId::BootHint,0)
+        .with(SettingId::Upscaler,value::UPSCALER_DLSS).with(SettingId::UpscaleQuality,3)
+        .with(SettingId::RayReconstruction,1).with(SettingId::FrameGen,2).with(SettingId::DlssNr,1);
+    let mut disp=display_4k();disp.width=W;disp.height=H;
+    demo.shell=OverlayShell::new(boot,disp,0.);
+    demo.shell.set_perf_status(perf_status());demo.host.caps=Some(rtx_50_caps());
+    demo.key(Key::F10);demo.key(Key::Tab);
+    for _ in 0..5{demo.key(Key::Down)}
+    assert_eq!(demo.shell.focused(),Some(SettingId::DlssNr));
+    for (state,key)in [(N::Waiting,"waiting"),(N::ActiveFp8,"active"),(N::Missing,"missing"),(N::Driver,"driver"),(N::Unavailable,"unavailable"),(N::NeedsDlss,"scale")]{
+        demo.shell.set_nr_activity(state);
+        demo.draw(&format!("F10-NR-{key}"),bg);
+    }
+    demo.shell.set_nr_activity(N::ActiveFp8);
+    let idx=node::ROW_BASE+SettingId::DlssNr.index()as u32;
+    demo.key(Key::Enter);
+    assert_eq!(demo.host.applied.last(),Some(&(SettingId::DlssNr,0,When::Start)));
+    assert_eq!(demo.host.persisted.last(),Some(&(SettingId::DlssNr,0)));
+    assert!(demo.shell.view().pending.contains(SettingId::DlssNr));
+    assert_eq!(demo.shell.view().nr_activity,N::ActiveFp8);
+    demo.t+=4.;demo.shell.tick(demo.t,&mut demo.host); // Let the save toast finish before checking panel bounds.
+    demo.draw("F10-NR-pending",bg);
+    demo.click(idx);
+    assert_eq!(demo.host.persisted.last(),Some(&(SettingId::DlssNr,1)));
+    assert!(!demo.shell.view().pending.contains(SettingId::DlssNr));
+    larp_ui::i18n::set_language("en");
+    demo.shell.set_nr_activity(N::ActiveFp16);
+    demo.t+=4.;demo.shell.tick(demo.t,&mut demo.host);
+    demo.draw("F10-NR-en",bg);
+    demo.key(Key::F10);demo.key(Key::F10);assert!(demo.shell.settings().is_on(SettingId::DlssNr));
+    println!("PASS toggle, mouse, restart, active session vs request, reopen, RU and EN");
 }

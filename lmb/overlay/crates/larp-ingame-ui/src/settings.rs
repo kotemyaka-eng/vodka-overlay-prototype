@@ -548,7 +548,7 @@ impl SettingId {
     }
 }
 
-pub const UNLISTED: [SettingId; 2] = [SettingId::DlssNr, SettingId::RrRtBlend];
+pub const UNLISTED: [SettingId; 1] = [SettingId::RrRtBlend];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -1080,8 +1080,8 @@ pub const CATALOG: [SettingSpec; SETTING_COUNT] = [
     },
     SettingSpec {
         id: SettingId::DlssNr,
-        label: "DLSS 5 Neural Rendering (Exp.)",
-        home: Tab::Experimental,
+        label: "DLSS 5 Neural Rendering",
+        home: Tab::Graphics,
         advanced: true,
         when: When::Start,
         control: Control::Toggle,
@@ -3216,7 +3216,14 @@ impl Rows {
                PerfHud=>0,
                _=>match s.home{Tab::DisplayHdr=>0,Tab::Graphics=>1,Tab::Controls=>5,Tab::OverlayHud=>8,_=>6}
             };
-            if k==page&&s.id.listed()&&(raw||!s.id.is_raw())&&!matches!(s.id,PerfOverlayStyle|PerfCorner){ids[len]=s.id;len+=1}
+            if k==page&&s.id.listed()&&(raw||!s.id.is_raw())&&!matches!(s.id,DlssNr|PerfOverlayStyle|PerfCorner){ids[len]=s.id;len+=1}
+        }
+        // The F10 switch follows raw reflections. The remaining model controls keep their order.
+        if page==2{
+            if let Some(n)=ids[..len].iter().position(|v|*v==RrRaw){
+                ids.copy_within(n+1..len,n+2);
+                ids[n+1]=DlssNr;len+=1;
+            }
         }
         Self{ids,len}
     }
@@ -3253,7 +3260,9 @@ impl Rows {
         let mut ids = [SettingId::Upscaler; MAX_ROWS];
         let mut len = 0;
         for s in &CATALOG {
-            let labelled = !wanted.is_empty() && (s.label.to_lowercase().contains(&wanted)||larp_ui::i18n::tr(s.label).to_lowercase().contains(&wanted));
+            let labelled = !wanted.is_empty() && (s.label.to_lowercase().contains(&wanted)
+                ||larp_ui::i18n::tr(s.label).to_lowercase().contains(&wanted)
+                ||(s.id==SettingId::DlssNr&&"нейрорендеринг длсс 5 дилсс 5 dlss5 dlss_nr neural rendering".contains(&wanted)));
             let renodx = s.id.game_key().is_some_and(|key| {
                 key.starts_with("hdr_") && matches!(wanted.as_str(), "renodx" | "lut" | "grade")
             });
@@ -3495,7 +3504,7 @@ mod tests {
 
     #[test]
     fn hidden_settings_stay_out_of_tabs_and_search() {
-        let hidden = [SettingId::DlssNr, SettingId::RrRtBlend];
+        let hidden = [SettingId::RrRtBlend];
         assert_eq!(UNLISTED, hidden);
         for tab in Tab::ALL {
             for advanced in [false, true] {

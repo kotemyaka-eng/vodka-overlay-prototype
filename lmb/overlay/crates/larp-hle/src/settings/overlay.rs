@@ -944,6 +944,12 @@ pub(super) fn shown(s: &State, id: SettingId) -> Option<u16> {
         Link::Session => Some(u16::from(s.store.raw_tweaks)),
         Link::Template => Some(shown_template(s)),
         Link::Kept { key, var, values, .. } => {
+            // The launcher may turn off NR for a single run. Keep the saved switch
+            // visible even in that case. NR activity is reported separately by NGX.
+            if id==SettingId::DlssNr && lmb_config::active_path().is_some()
+                && let Some(want)=canon_doc(s).get("graphics","dlss_nr").and_then(core::LmbValue::as_bool){
+                return Some(u16::from(want));
+            }
             if !s.store.edited.contains(key) && let Some(v) = s.store.startup_switches.as_ref().and_then(|boot| boot.choice(id)) {
                 return Some(v);
             }

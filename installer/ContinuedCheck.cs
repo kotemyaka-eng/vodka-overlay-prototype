@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+internal sealed partial class Patch {
+ static void CheckContinued(string test,string install,string original,string shared){
+    Test(FitsC(install),"Continued 1.1.2 original hashes");
+    var retired=From(test,"retired");
+    Write(From(retired,"vodka.exe"),"ignored");
+    Write(From(retired,"vodka-launcher.exe"),"ignored");
+    Test(!FitsC(retired)&&!FitsLmb(retired),"VODKA 0.9.2 never treated as Continued");
+    var mock=From(test,"test-continued");
+    var job=From(test,"c-job");
+    var src=From(test,"old-vpc");
+    var dst=From(test,"new-vpc");
+    var cfg=From(test,"common/launcher-config.json");
+    var target=From(test,"isolated/launcher-config.json");
+    var title=From(test,"test-data/7952987A");
+    foreach(var n in cn.Take(2))Copy(From(install,n),From(mock,n));
+    Test(FitsC(mock),"clean install without prior menu");
+    if(File.Exists(From(install,cn[2])))Copy(From(install,cn[2]),From(mock,cn[2]));
+    Test(FitsC(mock),"updated runner alongside old F10");
+    var other=From(mock,"launcher-config.json");
+    Write(other,"{}");
+    var before=Hash(shared);
+    var root=json.Deserialize<Dictionary<string,object>>(Read(shared));
+    var paths=PathsOf(root);
+    paths["dataDir"]=From(test,"test-data");
+    paths["bindings"]=From(src,"bindings.ini");
+    paths["larpExe"]=From(test,"original/vodka.exe");
+    Write(cfg,json.Serialize(root));
+    string was=Hash(cfg);
+    var ini=From(title,"settings.ini");
+    var selected=From(title,"settings-continued.ini");
+    Write(ini,"frame_rate=60\n");
+    Write(From(src,"bindings.ini"),"jump=SPACE\n");
+    Write(From(src,"ui.ini"),"accent=orange\n");
+    foreach(var p in Directory.GetFiles(From(original,"presets"),"p-*.vpc"))
+       Copy(p,From(src,"presets/"+Path.GetFileName(p)));
+    Write(From(src,"presets/p-deleted.vpc"),"VPC1 Deleted\n");
+    Write(From(mock,"dlss/nvngx_dlssnr.dll"),"keep");
+    var locked=From(mock,cn[1]);
+    var rollback=new Transaction();
+    StageC(mock,rollback,job,src,cfg,dst,target);
+    bool failed=false;
+    using(var file=new FileStream(locked,FileMode.Open,FileAccess.Read,FileShare.Read)){
+       try{rollback.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
+    }
+    Test(failed&&Hash(From(mock,cn[0]))==origC[0]&&!File.Exists(target),"Continued locked engine rolls back launcher");
+    var tx=new Transaction();
+    StageC(mock,tx,From(test,"c-job2"),src,cfg,dst,target);
+    Test(tx.Commit()&&FitsC(mock)&&cn.Select((n,j)=>Hash(From(mock,n))==CHashes.Files[j]).All(f=>f),"Continued install and hashes");
+    var doc=json.Deserialize<Dictionary<string,object>>(Read(target));
+    Test(Value(doc,"activeProfile")=="Ультра_DLSS_5"&&((Dictionary<string,object>)doc["profiles"]).Count==3,"1 active and 3 saved launcher profiles");
+    Test(Directory.GetFiles(From(dst,"presets"),"p-*.vpc").Length==4&&Read(From(dst,"presets/selected.txt"))=="Ультра_DLSS_5","4 F10 profiles, no stale preset");
+    Test(Value(PathsOf(doc),"larpExe")==From(mock,cn[1])&&Value(PathsOf(doc),"bindings")==From(dst,"bindings.ini")&&File.Exists(From(dst,"sync-v1.enabled")),"Continued runner and bindings isolated");
+    Test(Hash(ini)==Hash(selected)&&Read(From(mock,"dlss/nvngx_dlssnr.dll"))=="keep","INI seed preserves existing model");
+    Write(selected,"frame_rate=25\n");
+    Write(From(dst,"bindings.ini"),"jump=J\n");
+    Write(From(dst,"presets/selected.txt"),"Test");
+    var again=new Transaction();
+    StageC(mock,again,From(test,"c-job3"),src,cfg,dst,target);
+    Test(!again.Commit()&&Read(selected)=="frame_rate=25\n"&&Read(From(dst,"bindings.ini"))=="jump=J\n"&&Read(From(dst,"presets/selected.txt"))=="Test","reinstall respects user edits");
+    Test(Read(ini)=="frame_rate=60\n"&&was==Hash(cfg)&&before==Hash(shared)&&Read(From(src,"bindings.ini"))=="jump=SPACE\n","legacy settings unchanged");
+    File.AppendAllText(locked,"unknown");
+    Test(!FitsC(mock),"Continued unknown build rejected");
+ }
+}

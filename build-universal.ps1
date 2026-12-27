@@ -1,42 +1,61 @@
-# Windows x64, PowerShell 7. Use a fresh copy of the complete source release.
+# PowerShell 7 from the complete source release on Windows x64.
 $ErrorActionPreference='Stop'
-function Invoke-VerifiedCargo([string[]]$Arguments) {
+function Invoke-VerifiedCargo([string[]]$Arguments){
     & cargo +1.98.1 @Arguments
-    if ($LASTEXITCODE) {throw "cargo exited with $LASTEXITCODE"}
+    if($LASTEXITCODE){throw "cargo exit $LASTEXITCODE"}
 }
-Set-Location -LiteralPath $PSScriptRoot
-$lm=Join-Path $PSScriptRoot 'lmb'
-$tree=Join-Path $lm 'source'
-if(!(Test-Path -LiteralPath "$tree/Cargo.toml") -or !(Test-Path -LiteralPath "$PSScriptRoot/baseline/Cargo.toml")){
-    throw 'Extract the complete Vodka-Patch-0.9.2.3-source.zip release asset before building.'
+$root=$PSScriptRoot
+$lm=Join-Path $root 'lmb/source'
+$vc=Join-Path $root 'continued/build'
+if(!(Test-Path "$vc/Cargo.toml") -or !(Test-Path "$lm/Cargo.toml")){
+    throw 'Extract the Vodka-Patch-1.1.2-source.zip asset from Releases before building.'
 }
-# Build the original VODKA 0.9.2 targets, including the shared payload used by the universal installer.
-& "$PSScriptRoot/build.ps1"
-Set-Location -LiteralPath $PSScriptRoot
-Copy-Item -LiteralPath 'patch/payload.zip' -Destination "$lm/installer/vodka.zip"
-# Apply only tracked overlay files to the bundled private build tree.
-foreach($file in Get-ChildItem -LiteralPath "$lm/overlay" -Recurse -File -Force){
-    $rel=[IO.Path]::GetRelativePath("$lm/overlay",$file.FullName)
-    $dest=Join-Path $tree $rel
-    [IO.Directory]::CreateDirectory((Split-Path -Parent $dest))|Out-Null
-    Copy-Item -LiteralPath $file.FullName -Destination $dest -Force
+# Overlay edits in the review tree have priority.
+foreach($target in 'continued','lmb'){
+    $overlay=Join-Path $root "$target/overlay"
+    $tree=if($target -eq 'continued'){$vc}else{$lm}
+    foreach($src in Get-ChildItem -LiteralPath $overlay -Recurse -File -Force){
+        $dest=Join-Path $tree ([IO.Path]::GetRelativePath($overlay,$src.FullName))
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $dest))|Out-Null
+        Copy-Item -LiteralPath $src.FullName -Destination $dest -Force
+    }
 }
-Set-Location -LiteralPath $tree
-if(!$env:DXC){
-    $env:DXC=(Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/dxc.exe'|Sort-Object FullName|Select-Object -Last 1).FullName
-}
+if(!$env:DXC){$env:DXC=(Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/dxc.exe'|Sort-Object FullName|Select-Object -Last 1).FullName}
 if(!$env:DXC){throw 'Set DXC to the Windows SDK x64 dxc.exe.'}
 $env:PATH=(Split-Path -Parent $env:DXC)+';'+$env:PATH
-$flags="--remap-path-prefix=$env:USERPROFILE=/builder"+[char]31+"--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder"
 $env:CARGO_PROFILE_RELEASE_DEBUG=0
 $env:CARGO_PROFILE_RELEASE_STRIP='symbols'
-$env:CARGO_ENCODED_RUSTFLAGS=$flags+[char]31+'-C'+[char]31+'target-cpu=x86-64-v3'
-Invoke-VerifiedCargo @('build','--locked','--release','-p','larp','--bin','larp')
-$env:CARGO_ENCODED_RUSTFLAGS=$flags+[char]31+'-C'+[char]31+'target-cpu=znver5'
-Invoke-VerifiedCargo @('build','--locked','--release','--target','x86_64-pc-windows-msvc','-p','larp','--bin','larp')
-Set-Location -LiteralPath "$tree/launcher"
-$env:CARGO_ENCODED_RUSTFLAGS=$flags
-$env:CARGO_PROFILE_RELEASE_DEBUG=$null
-$env:CARGO_PROFILE_RELEASE_STRIP=$null
-Invoke-VerifiedCargo @('build','--locked','--release','-p','larp-launcher','--bin','larp-launcher','--example','vpimport')
-& "$lm/package.ps1"
+$sep=[char]31
+$flags="--remap-path-prefix=$env:USERPROFILE=/builder"+$sep+"--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder"+$sep+"--remap-path-prefix=$root=/sources"
+$vcflags=$flags+$sep+'-C'+$sep+'link-arg=/PDBALTPATH:%_PDB%'
+$env:VODKA_SOURCE_COMMIT='8d539d402e1c9d980677b20888ce91b287e6720b'
+$env:VODKA_BUILD_ID='8d539d402e1c-20261227102500'
+$env:LARP_FFX_DIR=Join-Path $root 'continued/ffx-stock'
+$env:VP_FFX_STAGE=Join-Path $vc 'target/ffx-stage'
+$env:VP_LMB_SOURCE=$lm
+$env:VP_CONTINUED_SOURCE=$vc
+$env:VP_PANEL=Join-Path $root 'continued/ui'
+Push-Location $vc
+try {
+    if(!(Test-Path "$env:LARP_FFX_DIR/Kits")){& ./scripts/fetch-ffx.ps1 -Dest $env:LARP_FFX_DIR}
+    $env:CARGO_ENCODED_RUSTFLAGS=$vcflags+$sep+'-C'+$sep+'target-cpu=x86-64-v3'
+    Invoke-VerifiedCargo @('build','--release','--locked','-p','larp','--bin','vodka')
+    $env:CARGO_ENCODED_RUSTFLAGS=$vcflags
+    Set-Location "$vc/launcher"
+    & pnpm install --frozen-lockfile
+    if($LASTEXITCODE){throw 'pnpm install failed'}
+    & pnpm run build
+    if($LASTEXITCODE){throw 'frontend failed'}
+    Set-Location "$vc/launcher/src-tauri"
+    Invoke-VerifiedCargo @('build','--locked','--release','--bin','larp-launcher')
+    & "$root/continued/ui/panel-build.ps1"
+    Set-Location $lm
+    $env:CARGO_ENCODED_RUSTFLAGS=$flags+$sep+'-C'+$sep+'target-cpu=x86-64-v3'
+    Invoke-VerifiedCargo @('build','--locked','--release','-p','larp','--bin','larp')
+    $env:CARGO_ENCODED_RUSTFLAGS=$flags+$sep+'-C'+$sep+'target-cpu=znver5'
+    Invoke-VerifiedCargo @('build','--locked','--release','--target','x86_64-pc-windows-msvc','-p','larp','--bin','larp')
+    Set-Location "$lm/launcher"
+    $env:CARGO_ENCODED_RUSTFLAGS=$flags
+    Invoke-VerifiedCargo @('build','--locked','--release','-p','larp-launcher','--bin','larp-launcher','--example','vpimport')
+    & "$root/package.ps1"
+} finally {Pop-Location}

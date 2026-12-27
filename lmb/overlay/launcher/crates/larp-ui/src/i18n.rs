@@ -293,3 +293,4 @@ pub fn char_width(c: char) -> usize {
 pub fn is_wide(c: char) -> bool {
     char_width(c) > 1
 }
+

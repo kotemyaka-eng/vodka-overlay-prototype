@@ -1,53 +1,46 @@
-# Vodka Patch 0.9.2.3 + LMB 0.8.1
+# Vodka Patch 1.1.2
 
-**[Windows x64 installer](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2.3/Vodka-Patch-0.9.2.3.exe)** · [Полные исходники / Full source](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2.3/Vodka-Patch-0.9.2.3-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v0.9.2.3/SHA256SUMS.txt)
+[Скачать для Windows x64](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/Vodka-Patch-1.1.2.exe) · [Исходники для сборки](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/Vodka-Patch-1.1.2-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/SHA256SUMS.txt) · [English](#english)
 
-**LMB 0.8.1 · VODKA 0.9.2 · Windows x64**
+Неофициальное оформление для **Vodka Continued 1.1.2** и **Larp More Better 0.8.1**. Выбери один лаунчер или оба. Установщик больше не предлагает оригинальную VODKA и Americas Launcher. [Предыдущие выпуски](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases) остались в истории.
 
-Неофициальное обновление интерфейса для уже установленного раннера. В комплекте нет игры. Установщик без цифровой подписи.
-
-## Что нового для LMB
-
-- **Русский и английский интерфейс.** Переключатель RU/EN в шапке, шрифт Manrope с кириллицей и адаптивная ширина окна.
-- **Оформление.** Шесть тем, свой цвет через палитру или HEX и предпросмотр F9/F10. Тема меняется и в открытых панелях. «Вернуть стандартную» восстанавливает «Графит».
-- **F9** переключает компактную строку сверху, строку снизу, подробную панель справа и скрытый режим. В подробной панели есть график времени кадра и показатели редких просадок.
-- **F10** открывает перемещаемое меню с поиском, настройками LMB и редактором клавиш. Параметры, требующие перезапуска, отмечены отдельно.
-- **Профили.** Личные пресеты общие для LMB Launcher и F10. Выбранная консоль и рекомендация по объёму видеопамяти отмечаются отдельно. Тема хранится независимо от профиля.
-
-При первом импорте из VODKA установщик переносит совместимые параметры и раскладку. Если найден профиль `Ультра_DLSS_5`, он выбирается первым. Параметры без прямого аналога указаны в `vp-import.txt`. Дальше пресеты LMB и VODKA хранятся отдельно.
+![Vodka Continued на русском](previews/continued-ru.png)
 
 ## Установка
 
-1. Закройте игру и лаунчеры. Сверьте SHA-256 скачанного EXE с файлом контрольных сумм.
-2. Запустите установщик и отметьте нужные папки. Для LMB выберите папку с `larp-launcher.exe` и `bin`. Для Americas требуется уже собранная VODKA 0.9.2.
-3. Нажмите «Установить». В LMB откройте **Оформление** под «Инструментами». Для смены темы во время игры разверните лаунчер и нажмите «Оформление» на экране запуска.
+1. Открой совместимый лаунчер, выполни начальную настройку и закрой его вместе с игрой.
+2. Запусти установщик и проверь отмеченные папки. Если путь не определился, нажми «Папка…». При несовпадении версии установка в эту папку будет недоступна.
+3. Нажми «Установить». Запускай игру через выбранный лаунчер.
 
-Установщик заменяет файлы выбранной поддерживаемой сборки. Откат при ошибке действует только во время установки. Постоянные резервные копии не создаются. Храните исходные файлы программы и собственные сохранения отдельно. Не обновляйте неизвестную сборку поверх патча без проверки совместимости.
+Файлы игры, модели NVIDIA и личные профили в EXE не входят. Патч заменяет исполняемые файлы выбранной сборки. Во время записи возможен откат при ошибке. Постоянной резервной копии и отдельного деинсталлятора нет. Для возврата к штатному интерфейсу восстанови оригинальные программы из выпуска соответствующего проекта. Обновление лаунчера может заменить патч.
+
+## Что изменилось
+
+**Vodka Continued.** Верхние вкладки, профиль и поиск видны сразу. Рядом с кнопками окна можно переключить RU/EN. В стандартном рендерере F9 переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. В F10 есть поиск и синхронизация профилей с лаунчером. Экспериментальный Native запускает отдельную программу со своим меню.
+
+При первой установке настройки и профили копируются локально в отдельную конфигурацию Continued. Приоритет у существующей конфигурации патча, затем у стандартной конфигурации лаунчера в AppData, затем у переносной. Сохранения и кэш остаются по прежним путям. Изменения в Continued и LMB не синхронизируются между лаунчерами.
+
+[English UI](previews/continued-en.png) · [Маленькое окно](previews/continued-small.png) · [F9](previews/continued-f9.png) · [F10](previews/continued-f10.png)
+
+**LMB.** Обновлены оформление настроек лаунчера, шрифты, переключатели, ползунки и график F9. Сохранились пользовательские темы и управление. С прошлого публичного выпуска добавлены достижения и статус DLSS 5 в F10. Исправлено зависание при поиске модели нейрорендеринга во время запуска Streamline. Нейрорендеринг остаётся экспериментальным. Если изображение пересвечено или цвета искажены, отключи его и перезапусти игру.
+
+![Настройки LMB](previews/lmb-controls.png)
+
+[Главная](previews/lmb-home.png) · [Графика](previews/lmb-settings.png) · [Экран](previews/lmb-launcher.png) · [F9](previews/lmb-f9.png) · [F10](previews/lmb-f10.png) · [Достижения](previews/lmb-achievements.png)
+
+Снимки сделаны с тестовыми данными. Значения FPS и статусы оборудования приведены для примера. Испытания проведены на уровне программных тестов и установки в изолированных папках. Игровая производительность и работа всех GPU не проверены. Для сборки Continued не использовался профиль оптимизации PGO разработчиков.
 
 ## English
 
-This unofficial release adds an optional interface for **Larp More Better 0.8.1** alongside the existing VODKA 0.9.2 and Americas targets. The new appearance controls apply to LMB. The VODKA payload is unchanged from 0.9.2.
+Community UI patch for **Vodka Continued 1.1.2** and **LMB 0.8.1** on Windows x64. Close the game and launchers, run the installer, review the selected folders, then install. Only supported builds are accepted. To revert, restore the original executables from the corresponding upstream release. Save data and shader caches remain in place. The installer does not keep permanent backups.
 
-- Switch between Russian and English. Choose one of six themes or enter a custom accent in HEX. The launcher and the in-game panels share the same preference.
-- Press F9 to cycle through top, bottom, detailed and hidden. Press F10 for searchable settings, key bindings and personal profiles.
-- During first installation, compatible VODKA profiles and keyboard settings are imported locally if present. Review `vp-import.txt` for differences. Later changes stay within each runner.
+Continued adds a RU/EN shortcut, a compact settings view and shared launcher/F10 profiles. Custom overlays target its standard renderer. Native uses a separate executable. LMB keeps its controls and telemetry with a refreshed appearance. Hardware values in screenshots are examples. No gameplay or performance claims are made.
 
-Close the game and launchers, verify the installer checksum, select your installed target and click **Установить**. The Windows installer is unsigned and uses Russian prompts. It replaces the supported launcher and runner files. Rollback is limited to the installation transaction. Keep your original distribution and saves safe.
+## Source and build
 
-**Verification.** Tested UI rendering at six window sizes, theme changes with both panels open in the offline renderer, profile round trips, upgrades, repeat installation and rollback on locked files. No live gameplay or physical Zen 5 hardware test was performed for this release. The screenshots use demo data.
+- [Continued UI](continued/overlay/launcher/src/continued.css) · [Profiles](continued/overlay/launcher/src-tauri/src/overlay_profiles.rs) · [F10 bridge](continued/overlay/crates/larp-hle/src/settings/menu/modern.rs) · [Windows panel](continued/ui)
+- [LMB launcher](lmb/overlay/launcher/apps/larp-launcher/src/gui/paint.rs) · [F9 and F10](lmb/overlay/crates/larp-ingame-ui/src/amber.rs) · [Russian strings](lmb/overlay/launcher/locales/ru.json) · [Installer](installer)
 
-## Скриншоты / Screenshots
+The Git tree is a review overlay. Download the **complete source archive** from the release assets for a local build. Extract it to a short path such as `C:\vp`. Run `pwsh -File ./build-universal.ps1` from that directory with Rust 1.98.1 MSVC x64, Windows SDK with DXC, VS C++ Build Tools, .NET Framework 4.8, WebView2, Python 3, Node 22+ and pnpm installed. Dependency downloads require a network connection. The build fetches pinned FidelityFX source files and checks their hashes. The output is in `installer/`.
 
-![Русский интерфейс и предпросмотр темы LMB](previews/lmb/appearance.png)
-
-[Графит](previews/lmb/graphite.png) · [Мята](previews/lmb/mint.png) · [Аметист](previews/lmb/lavender.png) · [Свой цвет / Custom accent](previews/lmb/custom-en.png) · [Главная / Home](previews/lmb/coral.png)
-
-![F10 и подробный F9](previews/lmb/hud-and-settings.png)
-
-![Компактный F9](previews/lmb/compact.png)
-
-## Исходники / Source
-
-Download the **full source ZIP** linked above for the complete build trees. GitHub’s automatically generated archives contain the tracked integration files only. See [LMB integration notes](lmb/README.md) for the UI, translations, test commands, credits and build instructions.
-
-[Инструкция для VODKA 0.9.2 и Americas / VODKA guide](VODKA-0.9.2.md) · [История выпусков / Releases](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases) · [GPL](LICENSE)
+Based on [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/tag/vodka-continued-1.1.2) and [Larp More Better](https://github.com/larp-more-better/larp-more-better/tree/v0.8.1). See [GPL](LICENSE), [Lucide](LICENSE-Lucide) and the bundled font licences. LMB localization adapts [suckbus/LarpMoreBetter-zh-CN](https://github.com/suckbus/LarpMoreBetter-zh-CN) with machine-assisted translation and manual editing. The illustrated banner is separate from the code. No rights to third-party characters or trademarks are claimed. This project is unaffiliated with the original teams. Code and UI work were assisted by OpenAI Codex.

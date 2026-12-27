@@ -133,6 +133,7 @@ pub fn restart_banner_lines(n: u32) -> (Line<64>, &'static str) {
 
 #[derive(Clone, Copy, Debug)]
 pub struct View {
+    pub prize:crate::achievements::AchPanel,
     pub binds:[Line<32>;40],pub keys:bool,pub key_page:usize,pub waiting:Option<usize>,pub naming:u8,pub draft:Line<72>,pub failed:bool,pub bottom:bool,pub page:usize,pub origin:[f32;2],pub popup:bool,pub profile:Line<72>,
     pub t: f64,
     pub reduce_motion: bool,
@@ -170,6 +171,7 @@ pub struct View {
     pub hud_morph: f32,
     pub stats: PerfStats,
     pub status: PerfStatus,
+    pub nr_activity:crate::telemetry::NrActivity,
     pub hint: f32,
     pub notice: f32,
     pub notice_kind: ToastKind,
@@ -238,7 +240,7 @@ pub fn overlay_with_achievements(
             prewarm::paint_boot(p, &w);
         }
         if v.sheet > VISIBLE {
-            if v.tab==Tab::Achievements || v.exit_confirm {sheet(p,v,achievements)} else {amber::menu(p,v)}
+            if v.exit_confirm {sheet(p,v,achievements)} else {amber::menu(p,v,achievements)}
         }
     }
     if v.hud_vis > VISIBLE {
@@ -263,7 +265,10 @@ pub fn overlay_with_achievements(
         if v.notice > VISIBLE {
             notice_toast(p, v, lane);
         }
-        if let Some(notice) = v.ach_toast.filter(|_| v.ach_toast_level > VISIBLE) {
+        if let Some(mut notice) = v.ach_toast.filter(|_| v.ach_toast_level > VISIBLE) {
+            if notice.secret && notice.progress_only && achievements.is_none_or(|a|a.settings.hide_secrets) {
+                notice.title=Line::format(format_args!("Secret Achievement"));
+            }
             achievement_toast(p, v, notice, lane, sheet_w, other_top);
         }
     }

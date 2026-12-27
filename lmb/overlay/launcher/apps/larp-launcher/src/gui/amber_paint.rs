@@ -1,3 +1,5 @@
+#[path="../../../../../ui_icons.rs"] mod icons;
+use icons::{draw as icon,Icon};
 use super::amber::*;
 use larp_settings_core::profiles as vp;
 fn vp_label(p:&mut Painter,t:&str,x:f32,y:f32,z:f32,c:Rgba,b:bool){p.text(t,x,y,TypeToken{size:z,line:z*1.35,semibold:b},c,false);}
@@ -13,35 +15,70 @@ impl AppState {
     vp_label(p,"Launcher",x+96.,y+46.,20.,WHITE,true);
     let name=vp::current(&self.settings).to_owned();
     let title=if name.is_empty(){loc("Мои пресеты","My presets")}else{&name};
-    self.button(p,PROFILES,bx(266.,17.,260.,44.),title,false);
-    p.shape(bx(506.,36.,9.,8.),Shape::TriangleRight,CYAN);
-    if self.page==Page::Controls{self.button(p,30010,bx(546.,17.,265.,44.),loc("Назначения клавиш","Key bindings"),false);}
-    self.button(p,FIND,bx(860.+extra,17.,243.,44.),loc("Поиск        Ctrl + F","Search       Ctrl + F"),false);
-    self.button(p,LANG_RU,bx(1130.+extra,17.,56.,44.),"RU",larp_ui::i18n::language()=="ru");
-    self.button(p,LANG_EN,bx(1192.+extra,17.,56.,44.),"EN",larp_ui::i18n::language()=="en");
+    let field=bx(248.,18.,256.,40.);
+    let bar=bx(916.+extra,18.,236.,40.);
+    let lang=bx(1168.+extra,18.,80.,40.);
+    for r in [field,bar,lang] {
+       p.rect(r,WHITE.with_alpha(2),8.);
+       p.border(r,LINE,1.,8.,None);
+    }
+    let title=fit(p,title,177.,14.);
+    icon(p,Icon::Layers,field.x+15.,field.y+12.,16.,CYAN);
+    vp_label(p,&title,field.x+42.,field.y+25.,14.,WHITE,true);
+    icon(p,Icon::Down,field.right()-30.,field.y+12.,16.,WHITE);
+    p.hit(PROFILES,Part::Button,field);self.mark(p,PROFILES,field);
+    if self.page==Page::Controls{self.button(p,30010,bx(526.,18.,265.,40.),loc("Назначения клавиш","Key bindings"),false);}
+    icon(p,Icon::Search,bar.x+14.,bar.y+12.,16.,SUB);
+    let active=self.page.list()&&(self.search_focused||!self.settings_search.is_empty());
+    let query=if active{
+        let text=format!("{}{}",self.settings_search,if self.search_focused{"|"}else{""});
+        fit(p,&text,146.,14.)
+    }else{loc("Поиск","Search").into()};
+    vp_label(p,&query,bar.x+42.,bar.y+25.,14.,if active{WHITE}else{SUB},false);
+    p.hit(FIND,Part::Button,bar);
+    if active{
+        let target=Rect::new(bar.x,bar.y,bar.w-40.,bar.h);
+        p.hit(SETTINGS_SEARCH,Part::Value,target);
+        if self.search_focused{p.border(bar,CYAN,1.,8.,None);}
+        if !self.settings_search.is_empty(){
+            let clear=Rect::new(bar.right()-40.,bar.y,40.,40.);
+            p.text_center("×",clear.x+20.,bar.y+26.,ty(18.),WHITE);
+            p.hit(SETTINGS_SEARCH_CLEAR,Part::Button,clear);
+        }
+    }else{
+        let key=Rect::new(bar.right()-62.,bar.y+8.,48.,24.);
+        p.rect(key,PANEL,4.);p.border(key,LINE,1.,4.,None);
+        p.text_center("Ctrl+F",key.x+24.,key.y+16.,ty(11.),WHITE);
+        self.mark(p,FIND,bar);
+    }
+    for (j,id,label) in [(0,LANG_RU,"RU"),(1,LANG_EN,"EN")] {
+        let r=Rect::new(lang.x+40.*j as f32,lang.y,40.,40.);
+        let active=(j==0)==(larp_ui::i18n::language()=="ru");
+        if active||self.highlighted(id){p.rect(r.inset(3.,6.),if active{CYAN}else{LINE},6.);}
+        p.text_center(label,r.x+20.,r.y+24.,ty(12.),if active{DARK}else{SUB});
+        p.hit(id,Part::Button,r);
+    }
     for (j,(&title,rect)) in TABS.iter().zip(tab_rects(x,y)).enumerate(){
       let title=if j==9{super::appearance::title()}else{title};
       let id=NAV+j as u32;let selected=self.page.tab()==Some(j);
       if selected||self.highlighted(id){p.rect(rect,if selected{Rgba::hex(0x342418)}else{PANEL},10.);}
       let color=if selected{CYAN}else{WHITE};
-      let c=if selected{CYAN}else{SUB};let sx=rect.x+18.;let sy=rect.y+16.;
-      if j==9{
-          p.border(Rect::new(sx,sy,17.,17.),c,1.5,8.,None);
-          for (dx,dy) in [(3.,7.),(6.,3.),(11.,4.),(12.,9.)]{p.rect(Rect::new(sx+dx,sy+dy,2.4,2.4),c,1.2);}
-      }else{
-      p.border(Rect::new(sx,sy,17.,15.),c,1.4,if j==5{8.}else{3.},None);
-      for n in 0..=j%3{p.rect(Rect::new(sx+4.,sy+4.+3.*n as f32,9.,1.2),c,0.);}
-      }
+      let c=if selected{CYAN}else{SUB};
+      let glyph=[Icon::Home,Icon::Layers,Icon::Monitor,Icon::Gamepad,Icon::Sliders,Icon::Flask,Icon::Play,Icon::Grid,Icon::Tools,Icon::Palette][j];
+      icon(p,glyph,rect.x+17.,rect.y+14.,17.,c);
       vp_label(p,title,rect.x+50.,rect.y+29.,16.,color,selected);
       p.hit(id,Part::Button,rect);
     }
-    p.rect(bx(24.,621.,200.,1.),LINE,0.);
+    for dy in [382.,616.]{p.rect(bx(24.,dy,200.,1.),LINE,0.);}
+    for (glyph,dy) in [(Icon::Gpu,634.),(Icon::Cpu,661.),(Icon::Ram,688.)]{
+        icon(p,glyph,x+24.,y+dy,15.,if dy==634.{CYAN}else{SUB});
+    }
     let gpu=self.hw.gpu.as_deref().unwrap_or("GPU").trim_start_matches("NVIDIA ");
-    let gpu=fit(p,gpu,207.,15.);
-    vp_label(p,&gpu,x+24.,y+646.,15.,WHITE,true);
-    let cpu=fit(p,vp::cpu_title(),205.,14.);
-    vp_label(p,&cpu,x+24.,y+673.,14.,SUB,false);
-    vp_label(p,&format!("VRAM {:.0} {}    |    {} {:.0} {}",self.hw.dedicated_mib.unwrap_or_default()as f64/1024.,loc("ГБ","GB"),loc("ОЗУ","RAM"),self.hw.ram_mib as f64/1024.,loc("ГБ","GB")),x+24.,y+700.,13.,SUB,true);
+    let gpu=fit(p,gpu,176.,14.);
+    vp_label(p,&gpu,x+49.,y+646.,14.,WHITE,true);
+    let cpu=fit(p,vp::cpu_title(),176.,14.);
+    vp_label(p,&cpu,x+49.,y+673.,14.,SUB,false);
+    vp_label(p,&format!("VRAM {:.0} {}    |    {} {:.0} {}",self.hw.dedicated_mib.unwrap_or_default()as f64/1024.,loc("ГБ","GB"),loc("ОЗУ","RAM"),self.hw.ram_mib as f64/1024.,loc("ГБ","GB")),x+49.,y+700.,13.,SUB,true);
     vp_label(p,"LMB   0.8.1",x+24.,y+767.,13.,SUB,true);
  }
  fn vp_home(&mut self,p:&mut Painter,x:f32,y:f32){
@@ -109,7 +146,7 @@ impl AppState {
     }
     let names=self.vp.names.clone();let editing=self.vp.new.is_some()||self.vp.remove.is_some();
     let h=if editing{196.}else{183.+names.len().min(12)as f32*42.};
-    let xx=x+266.;let yy=y+70.;let r=Rect::new(xx,yy,400.,h);
+    let xx=x+248.;let yy=y+70.;let r=Rect::new(xx,yy,400.,h);
     boxy(p,r,PANEL);p.hit(CLOSE,Part::Button,r);
     vp_label(p,loc("Мои пресеты","My presets"),xx+18.,yy+34.,18.,WHITE,true);
     if editing{

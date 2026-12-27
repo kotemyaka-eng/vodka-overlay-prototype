@@ -1054,6 +1054,8 @@ impl Ingame {
             crate::overlay::panels::Corner::BottomLeft => HudCorner::BottomLeft,
             crate::overlay::panels::Corner::BottomRight => HudCorner::BottomRight,
         };
+        let dlss_running=matches!(crate::dlss::effective_upscaler(),crate::dlss::DLSS|crate::dlss::DLSS_RR);
+        self.shell.set_nr_activity(crate::nr::monitor(dlss_running));
         self.shell.set_perf_status(PerfStatus {
             fg,
             fg_factor,
