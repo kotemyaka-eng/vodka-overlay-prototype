@@ -4,7 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  static void CheckContinued(string test,string install,string original,string shared){
-    Test(FitsC(install),"Continued 1.1.2 original hashes");
+    Test(FitsC(install),"Continued 1.1.2 supported hashes");
     var retired=From(test,"retired");
     Write(From(retired,"vodka.exe"),"ignored");
     Write(From(retired,"vodka-launcher.exe"),"ignored");
@@ -39,17 +39,21 @@ internal sealed partial class Patch {
        Copy(p,From(src,"presets/"+Path.GetFileName(p)));
     Write(From(src,"presets/p-deleted.vpc"),"VPC1 Deleted\n");
     Write(From(mock,"dlss/nvngx_dlssnr.dll"),"keep");
-    var locked=From(mock,cn[1]);
+    var previous=cn.Select(n=>Hash(From(mock,n))).ToArray();
+    var locked=From(mock,"vp-continued-licenses.txt");
+    Write(locked,"old notice");
     var rollback=new Transaction();
     StageC(mock,rollback,job,src,cfg,dst,target);
     bool failed=false;
     using(var file=new FileStream(locked,FileMode.Open,FileAccess.Read,FileShare.Read)){
        try{rollback.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
     }
-    Test(failed&&Hash(From(mock,cn[0]))==origC[0]&&!File.Exists(target),"Continued locked engine rolls back launcher");
+    Test(failed&&Hash(From(mock,cn[0]))==previous[0]&&Read(locked)=="old notice"&&!File.Exists(target),"Continued locked notice rolls back launcher");
     var tx=new Transaction();
     StageC(mock,tx,From(test,"c-job2"),src,cfg,dst,target);
     Test(tx.Commit()&&FitsC(mock)&&cn.Select((n,j)=>Hash(From(mock,n))==CHashes.Files[j]).All(f=>f),"Continued install and hashes");
+    if(previous[0]==PreviousCLauncher)
+       Test(previous[0]!=CHashes.Files[0]&&previous[1]==CHashes.Files[1]&&previous[2]==CHashes.Files[2],"Continued history upgrades launcher only");
     var doc=json.Deserialize<Dictionary<string,object>>(Read(target));
     Test(Value(doc,"activeProfile")=="Ультра_DLSS_5"&&((Dictionary<string,object>)doc["profiles"]).Count==3,"1 active and 3 saved launcher profiles");
     Test(Directory.GetFiles(From(dst,"presets"),"p-*.vpc").Length==4&&Read(From(dst,"presets/selected.txt"))=="Ультра_DLSS_5","4 F10 profiles, no stale preset");
@@ -62,7 +66,7 @@ internal sealed partial class Patch {
     StageC(mock,again,From(test,"c-job3"),src,cfg,dst,target);
     Test(!again.Commit()&&Read(selected)=="frame_rate=25\n"&&Read(From(dst,"bindings.ini"))=="jump=J\n"&&Read(From(dst,"presets/selected.txt"))=="Test","reinstall respects user edits");
     Test(Read(ini)=="frame_rate=60\n"&&was==Hash(cfg)&&before==Hash(shared)&&Read(From(src,"bindings.ini"))=="jump=SPACE\n","legacy settings unchanged");
-    File.AppendAllText(locked,"unknown");
+    File.AppendAllText(From(mock,cn[1]),"unknown");
     Test(!FitsC(mock),"Continued unknown build rejected");
  }
 }

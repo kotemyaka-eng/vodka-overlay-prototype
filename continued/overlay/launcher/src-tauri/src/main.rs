@@ -932,6 +932,10 @@ async fn find_saves(
 #[tauri::command]
 fn open_link(name: String) -> Reply<()> {
     reply((|| {
+        if let Some(version) = name.strip_prefix("release:") {
+            let url = updater::release_page(version).context("Unknown release")?;
+            return platform::open(url.as_ref());
+        }
         let url = COMMUNITY_LINKS
             .iter()
             .find(|(key, _)| *key == name)

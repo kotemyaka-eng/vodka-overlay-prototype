@@ -12,9 +12,10 @@ internal sealed partial class Patch {
  static readonly string CConfig=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka.continued","launcher-config.json");
  static readonly string[] cn={"vodka-continued-launcher.exe","vodka-continued.exe","VodkaMenu.exe"};
  static readonly string[] origC={"DA7C46D93C485E8F0F4080C439426A383100EB3B8CF6E2E9313FE8BCAB9EAD7E","1CEA9E15CF47E930297E5386FAB7E66AAC7677A175269CD1683990597D12654F","-"};
+ const string PreviousCLauncher="E86CA00574E847AF7D56042247CBC3AE29F2A4EB66A2289C6C4AC5DB2A05986C";
  const string PreviousMenu="08433AF1EC734334F650CF0A0465691AF627455219D4A10EB2A709DF87397EC0";
  static bool KnownC(int n,string digest){
-   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&digest==PreviousMenu);
+   return (n==0&&digest==PreviousCLauncher) || digest==origC[n] || digest==CHashes.Files[n] || (n==2&&digest==PreviousMenu);
  }
  static string ConfigRoot(string cfg){
     try{

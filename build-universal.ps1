@@ -8,7 +8,7 @@ $root=$PSScriptRoot
 $lm=Join-Path $root 'lmb/source'
 $vc=Join-Path $root 'continued/build'
 if(!(Test-Path "$vc/Cargo.toml") -or !(Test-Path "$lm/Cargo.toml")){
-    throw 'Extract the Vodka-Patch-1.1.2-source.zip asset from Releases before building.'
+    throw 'Extract the Vodka-Patch-1.1.2.1-source.zip asset from Releases before building.'
 }
 # Overlay edits in the review tree have priority.
 foreach($target in 'continued','lmb'){

@@ -7,13 +7,14 @@ using System.Diagnostics;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  internal const string LmbVersion="0.8.1";
- internal const string FullName="Vodka Patch 1.1.2 + LMB 0.8.1";
+ internal const string FullName="Vodka Patch 1.1.2.1 + LMB 0.8.1";
  static readonly string[] lmbNames={"larp-launcher.exe","bin/larp.exe","bin/larp-znver5.exe"};
  static readonly string[] originals={
  "1EC50381AFCFE71178A49CF4D50EA440FB8C2D2CC5729ED33F763C30F5AFD866",
  "B5C223483973CADF346830588501BDA7D236E008AA8FBC70B55DB7EA39EFDA3D",
  "CDE07A26FA27976267251D26699509898ADB6DCDCD6EA228AFF314637F8909B7"};
  static readonly string[] expected=BuildHashes.Lmb;
+ static readonly string[] Previous112={"FB42B594CAC9F34D191C314B8305E7232D0665D463C12F454D57CADDA9422765","AFD2AA5676D70F705505124E5DBD7B6B13547B973A25F0B21ED75C5039000920","821EBB3B2DDD1572653D9B3D56B931BF6CA4C7860CEC3AC13AD44AFFE3159134"};
  static readonly string[] Previous26={"18606D58C28DBA9E4779222D6A33839AE7276C96DB098CF58567FAD2045B2FC9","58E7B31173097D06A99B21AF811989C22BAF7865F401681A067A48DEAC0F3D9D","05AE531EFDA7B661C23435187D6FC071A9EA4065CED326731DCB95B75D4274A1"};
  static readonly string[] Previous25={"6E4ECF5163497183E61452B694EA0362B024F21DC08EEFB5B7B9E30C8EE2CB78","F610B5D99ABEE035543444D5C5C7AA1C86A7176FA54969115B93526905CB16F0","3766858CE7D141D335CB7A5317641B3805CA2EE319CB563AFFDA006E23497AC5"};
  static readonly string[] Previous24={"246673C1FD464C98CF5E26E1FA2EB8C661E9AA5DA53B903C3FD6CE949B12EB5C","B2658CA74175BC09F77A81947A18FE9D250A552E2C81C59C3682B69FEB20B92F","ED4CCFF2BBA2C8A5F4E0DCFDA9CDCCD301D5D290694167482907B17620043FDE"};
@@ -23,7 +24,7 @@ internal sealed partial class Patch {
  static readonly string[] Previous22={"BD42BC2CCBFBAF6CACF641B610FAAB004BD4B7C8C0E0D912776321C957064B41","88E8BCEE2C01D43958A9ED8A90A64E9C0486BC5E9929D14F94DF70648BF6943D","46E7E96413AFA6BD3FB0827C823D6D5A4F641FB960A23848D0CD1E271B7CB62A"};
  const string PreviousLauncher="0F73EFDD8B6FA021994EE92E184BEC78F9E119EB13D60BC7BF99CD609E82AC70";
  static bool CompatibleFile(int index,string digest){
-   return digest==originals[index]||digest==expected[index]||digest==Previous26[index]||digest==Previous25[index]||digest==Previous24[index]||digest==Previous23[index]||(index==0&&digest==Public23)||digest==Previous22[index]||(index==0&&digest==PreviousLauncher);
+   return digest==originals[index]||digest==expected[index]||digest==Previous112[index]||digest==Previous26[index]||digest==Previous25[index]||digest==Previous24[index]||digest==Previous23[index]||(index==0&&digest==Public23)||digest==Previous22[index]||(index==0&&digest==PreviousLauncher);
  }
  internal static string FindLmb(){
    var list=new List<string>();

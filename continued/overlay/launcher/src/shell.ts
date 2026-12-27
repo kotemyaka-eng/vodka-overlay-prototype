@@ -55,6 +55,7 @@ import {
 } from './palette'
 import { fadeIn } from './fade'
 import { noteNews } from './whats-new'
+import { releaseHistoryButton, showReleaseHistory } from './release-history'
 import { backToTop, fixedPages, playPageOn, showPage, watchPages } from './long-page'
 import { changePath, pickPath, refreshReady } from './paths'
 import { refreshSettings, saveConfig, scheduleColorSave } from './persistence'
@@ -969,6 +970,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'open-logs':
       await invoke<void>('open_logs')
       break
+    case 'show-release-history':
+      await showReleaseHistory()
+      break
     case 'open-link':
       await invoke<void>('open_link', { name: triggerBtn?.dataset.link ?? '' })
       break
@@ -1103,6 +1107,7 @@ function mountShell(): void {
           </button>`).join('')}
         </nav>
         <div class="grow" data-tauri-drag-region></div>
+        ${releaseHistoryButton()}
         <div class="quick-languages" role="group" aria-label="${tx('Language')}" dir="ltr">
           ${['ru', 'en'].map(code => `<button type="button" data-language="${code}" aria-pressed="${getLanguage() === code}">${code.toUpperCase()}</button>`).join('')}
         </div>

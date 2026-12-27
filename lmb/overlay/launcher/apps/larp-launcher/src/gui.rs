@@ -42,6 +42,7 @@ mod launching;
 mod legacy_cache;
 mod mods_view;
 mod paint;
+mod release_history;
 mod rows;
 pub mod smoke;
 #[cfg(test)]
@@ -353,6 +354,7 @@ mod appearance;
 pub struct AppState {
     theme:appearance::Editor,
     vp:amber::Personal,
+    journal: Option<release_history::Journal>,
     extra_width:f32,
     root: PathBuf,
     art: PathBuf,
@@ -600,6 +602,7 @@ impl AppState {
             pipeline,
             presets,
             extra_width:0.,vp:amber::Personal::default(),preset_open: false,
+            journal: None,
             open_choice: None,
             preset_notice: None,
             game_running: false,
@@ -1751,6 +1754,9 @@ impl AppState {
             match self.update_job.take().unwrap().join() {
                 Ok(Ok(updater::UpdateStatus::UpdateAvailable(info))) => {
                     let tag = info.tag.clone();
+                    if let Some(journal) = &mut self.journal {
+                        journal.include_update(&info);
+                    }
                     self.update = Some(info);
                     self.update_dismissed = false;
                     self.update_check_state = UpdateCheckState::Available(tag.clone());
@@ -3720,6 +3726,9 @@ impl AppState {
         }
     }
     pub fn input(&mut self, input: Input) -> Result<Action> {
+        if self.journal.is_some() {
+            return Ok(self.journal_input(input));
+        }
         if self.theme_input(&input){return Ok(Action::None)}
         if let Input::Key(k)=input&&k>=0x10000{
             if self.vp.keys{self.vp_input(&Input::Key(k-0x10000))?;}

@@ -516,6 +516,9 @@ impl AppState {
             }
         }
         self.vp_modal(&mut p,x,y);
+        if let Some(journal) = &mut self.journal {
+            journal.paint(&mut p, center_x, y, self.hover);
+        }
         let err = p.error();
         packet.apply_appearance(&self.theme.palette,picker);
         packet.finish();

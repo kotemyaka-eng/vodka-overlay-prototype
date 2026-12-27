@@ -87,6 +87,8 @@ pub mod node {
 }
 
 pub struct Painter<'a> {
+    /// False for content already localized independently of the launcher.
+    pub translate: bool,
     packet: &'a mut FramePacket,
     text: &'a mut TextSystem,
     pub s: f32,
@@ -119,6 +121,7 @@ impl<'a> Painter<'a> {
             clip_stack: [0; MAX_CLIP_DEPTH + 1],
             depth: 0,
             error: None,
+            translate: true,
         }
     }
 
@@ -309,7 +312,7 @@ impl<'a> Painter<'a> {
     }
 
     pub fn measure(&mut self, s: &str, token: TypeToken, tabular: bool) -> f32 {
-        let s = crate::i18n::tr(s);
+        let s = if self.translate { crate::i18n::tr(s) } else { s };
         let px = self.text_px(token);
         self.text.measure(s, weight(token), px, tabular) / self.s
     }
@@ -323,7 +326,7 @@ impl<'a> Painter<'a> {
         color: Rgba,
         tabular: bool,
     ) -> f32 {
-        let s = crate::i18n::tr(s);
+        let s = if self.translate { crate::i18n::tr(s) } else { s };
         let px = self.text_px(token);
         let clip = self.clip();
         let (ox, oy) = (self.tx(x).round(), self.ty(baseline).round());
@@ -474,7 +477,7 @@ impl<'a> Painter<'a> {
         token: TypeToken,
         color: Rgba,
     ) -> f32 {
-        let s = crate::i18n::tr(s);
+        let s = if self.translate { crate::i18n::tr(s) } else { s };
         let n = self.wrap_lines(s, max_w, token, |p, l, i| {
             p.text(l, x, baseline + i as f32 * token.line, token, color, false);
         });
@@ -482,7 +485,7 @@ impl<'a> Painter<'a> {
     }
 
     pub fn wrapped_height(&mut self, s: &str, max_w: f32, token: TypeToken) -> f32 {
-        let s = crate::i18n::tr(s);
+        let s = if self.translate { crate::i18n::tr(s) } else { s };
         let n = self.wrap_lines(s, max_w, token, |_, _, _| {});
         n as f32 * token.line
     }

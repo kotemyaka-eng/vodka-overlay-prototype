@@ -1,10 +1,21 @@
-# Vodka Patch 1.1.2
+# Vodka Patch 1.1.2.1
 
-[Скачать для Windows x64](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/Vodka-Patch-1.1.2.exe) · [Исходники для сборки](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/Vodka-Patch-1.1.2-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2/SHA256SUMS.txt) · [English](#english)
+[Скачать для Windows x64](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/Vodka-Patch-1.1.2.1.exe) · [Исходники для сборки](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/Vodka-Patch-1.1.2.1-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/SHA256SUMS.txt) · [English](#english)
 
 Неофициальное оформление для **Vodka Continued 1.1.2** и **Larp More Better 0.8.1**. Выбери один лаунчер или оба. Установщик больше не предлагает оригинальную VODKA и Americas Launcher. [Предыдущие выпуски](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases) остались в истории.
 
-![Vodka Continued на русском](previews/continued-ru.png)
+## Что нового в 1.1.2.1
+
+В шапке каждого лаунчера появилась кнопка **«Что нового»** рядом с RU/EN. Она открывает историю выпусков разработчиков с выбранной установленной версией. Для чтения встроенных материалов интернет не нужен.
+
+![История выпусков Vodka Continued](previews/continued-news.png)
+
+- **Continued** — шесть стабильных выпусков от 1.0.0 до 1.1.2.
+- **LMB** — шесть выпусков от 0.6.0 до 0.9.1. В этом установщике поддерживается LMB **0.8.1**. Записи о 0.9.x доступны для чтения.
+- В окне можно менять язык статьи, переходить к разделам и открывать первоисточник. Таблицы FPS показывают результаты разработчиков в указанных условиях.
+- Если штатная проверка нашла более свежий стабильный выпуск, до появления перевода можно прочитать оригинал. Автоматического перевода нет.
+
+[История LMB](previews/lmb-news.png) · [Пример замеров FPS](previews/lmb-tests.png) · [Главное окно Continued](previews/continued-ru.png)
 
 ## Установка
 
@@ -14,7 +25,7 @@
 
 Файлы игры, модели NVIDIA и личные профили в EXE не входят. Патч заменяет исполняемые файлы выбранной сборки. Во время записи возможен откат при ошибке. Постоянной резервной копии и отдельного деинсталлятора нет. Для возврата к штатному интерфейсу восстанови оригинальные программы из выпуска соответствующего проекта. Обновление лаунчера может заменить патч.
 
-## Что изменилось
+## Возможности лаунчеров
 
 **Vodka Continued.** Верхние вкладки, профиль и поиск видны сразу. Рядом с кнопками окна можно переключить RU/EN. В стандартном рендерере F9 переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. В F10 есть поиск и синхронизация профилей с лаунчером. Экспериментальный Native запускает отдельную программу со своим меню.
 
@@ -36,7 +47,12 @@ Community UI patch for **Vodka Continued 1.1.2** and **LMB 0.8.1** on Windows x6
 
 Continued adds a RU/EN shortcut, a compact settings view and shared launcher/F10 profiles. Custom overlays target its standard renderer. Native uses a separate executable. LMB keeps its controls and telemetry with a refreshed appearance. Hardware values in screenshots are examples. No gameplay or performance claims are made.
 
+**What’s new in 1.1.2.1.** Both launchers now have a release journal next to RU/EN. Six stable releases per project are included in English and Russian. Switch languages inside the journal, jump to a topic, or check the original announcement. The installed version opens first. LMB 0.9.x entries are for reference only. The installer targets LMB 0.8.1.
+
 ## Source and build
+
+- [Continued journal](continued/overlay/launcher/src/release-history.ts) · [Continued notes](continued/overlay/launcher/src/release-history.json)
+- [LMB journal](lmb/overlay/launcher/apps/larp-launcher/src/gui/release_history.rs) · [LMB notes](lmb/overlay/launcher/apps/larp-launcher/src/release-history.json)
 
 - [Continued UI](continued/overlay/launcher/src/continued.css) · [Profiles](continued/overlay/launcher/src-tauri/src/overlay_profiles.rs) · [F10 bridge](continued/overlay/crates/larp-hle/src/settings/menu/modern.rs) · [Windows panel](continued/ui)
 - [LMB launcher](lmb/overlay/launcher/apps/larp-launcher/src/gui/paint.rs) · [F9 and F10](lmb/overlay/crates/larp-ingame-ui/src/amber.rs) · [Russian strings](lmb/overlay/launcher/locales/ru.json) · [Installer](installer)

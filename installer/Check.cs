@@ -52,7 +52,7 @@ internal sealed partial class Patch{
      }
      Test(failed&&lmbNames.Select((n,j)=>Hash(From(mock,n))==before[j]).All(k=>k)&&Hash(iniPath)==initialTestHash,"rollback with locked settings");
      Test(!File.Exists(From(mock,"vp-import-v1.done")),"no marker after rollback");
-     if(before.SequenceEqual(Previous26)||before.SequenceEqual(Previous25)||before[0]==Previous24[0]||before[0]==PreviousLauncher||before[0]==Previous22[0]||before[0]==Previous23[0]||before[0]==Public23){
+     if(before.SequenceEqual(Previous112)||before.SequenceEqual(Previous26)||before.SequenceEqual(Previous25)||before[0]==Previous24[0]||before[0]==PreviousLauncher||before[0]==Previous22[0]||before[0]==Previous23[0]||before[0]==Public23){
        var update=Path.Combine(test,"update");
        foreach(var name in lmbNames.Concat(new[]{"bin/version.json","lmb.toml","vp-import-v1.done"})) Copy(From(origin,name),From(update,name));
        var personal=Directory.GetFiles(From(origin,"presets"),"vp-*.toml");
@@ -73,11 +73,13 @@ internal sealed partial class Patch{
        LmbOnly(update,source,config,test);
        if(before.SequenceEqual(Previous26)||before.SequenceEqual(Previous25))
           Test(before[1]!=expected[1]&&before[2]!=expected[2],"both LMB engines upgraded");
+       if(before.SequenceEqual(Previous112))
+         Test(before[0]!=expected[0]&&before[1]==expected[1]&&before[2]==expected[2],"LMB history updates only launcher, both engines unchanged");
        Test(Hash(modelFile)==oldModel,"local DLSS 5 model preserved");
        Test(Hash(saveSentinel)==oldSave&&Hash(achState)==oldAch,"save and achievements sentinel unchanged");
        Test(File.ReadAllText(savedTheme)=="accent=#5ADBB2\n","custom theme retained");
 
-       Test(Hash(From(update,"larp-launcher.exe"))==expected[0]&&FitsLmb(update),"upgrade from "+(before.SequenceEqual(Previous26)?"0.9.2.6/7":before.SequenceEqual(Previous25)?"0.9.2.5":before[0]==Previous24[0]?"0.9.2.4":before[0]==PreviousLauncher?"0.9.2.1":before[0]==Previous22[0]?"0.9.2.2":"0.9.2.3"));
+       Test(Hash(From(update,"larp-launcher.exe"))==expected[0]&&FitsLmb(update),"upgrade from "+(before.SequenceEqual(Previous112)?"1.1.2":before.SequenceEqual(Previous26)?"0.9.2.6/7":before.SequenceEqual(Previous25)?"0.9.2.5":before[0]==Previous24[0]?"0.9.2.4":before[0]==PreviousLauncher?"0.9.2.1":before[0]==Previous22[0]?"0.9.2.2":"0.9.2.3"));
        Test(Hash(From(update,"lmb.toml"))==originalHash&&personal.Length==4&&personal.All(f=>Hash(f)==Hash(From(update,"presets/"+Path.GetFileName(f)))),"all four preset files and current settings unchanged");
        Test(Hash(From(update,lmbNames[1]))==expected[1]&&Hash(From(update,lmbNames[2]))==expected[2],"both theme-aware engines installed");
      }
@@ -108,7 +110,7 @@ internal sealed partial class Patch{
      StageC(fresh,pair,dualjob,source,config,From(test,"new-vpc"),current);
      StageLmb(duo,pair,dualjob,source,config);
      failed=false;
-     using(var held=new FileStream(From(duo,lmbNames[1]),FileMode.Open,FileAccess.Read,FileShare.Read)){
+     using(var held=new FileStream(From(duo,lmbNames[0]),FileMode.Open,FileAccess.Read,FileShare.Read)){
        try{pair.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
      }
      Test(failed&&Hash(From(fresh,cn[0]))==keep&&Hash(From(duo,lmbNames[0]))==lmbKeep,"dual rollback on LMB lock");

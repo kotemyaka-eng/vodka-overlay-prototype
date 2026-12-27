@@ -82,7 +82,7 @@ internal sealed class ProgressWindow:Form {
         head.Paint+=(s,e)=>{for(int j=0;j<3;j++)using(var pen=new Pen(Color.FromArgb(100+75*j,orange),5))
             e.Graphics.DrawLine(pen,24+j*8,43,32+j*8,23);};
         Caption(head,"VODKA PATCH",57,13,340,40,new Font("Bahnschrift",18,FontStyle.Bold),fg);
-        Caption(head,PatchVersion.Number,436,13,111,40,new Font("Consolas",11,FontStyle.Bold),orange);
+        Caption(head,PatchVersion.File,436,13,111,40,new Font("Consolas",11,FontStyle.Bold),orange);
         Caption(this,"Выбери лаунчеры для обновления",24,75,500,40,new Font("Segoe UI",13,FontStyle.Bold),fg);
 
         for(int n=0;n<2;n++){

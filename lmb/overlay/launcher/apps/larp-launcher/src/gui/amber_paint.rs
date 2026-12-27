@@ -16,7 +16,8 @@ impl AppState {
     let name=vp::current(&self.settings).to_owned();
     let title=if name.is_empty(){loc("Мои пресеты","My presets")}else{&name};
     let field=bx(248.,18.,256.,40.);
-    let bar=bx(916.+extra,18.,236.,40.);
+    let bar=bx(792.+extra,18.,216.,40.);
+    let news=bx(1024.+extra,20.,128.,36.);
     let lang=bx(1168.+extra,18.,80.,40.);
     for r in [field,bar,lang] {
        p.rect(r,WHITE.with_alpha(2),8.);
@@ -27,12 +28,17 @@ impl AppState {
     vp_label(p,&title,field.x+42.,field.y+25.,14.,WHITE,true);
     icon(p,Icon::Down,field.right()-30.,field.y+12.,16.,WHITE);
     p.hit(PROFILES,Part::Button,field);self.mark(p,PROFILES,field);
-    if self.page==Page::Controls{self.button(p,30010,bx(526.,18.,265.,40.),loc("Назначения клавиш","Key bindings"),false);}
+    if self.page==Page::Controls{self.button(p,30010,bx(526.,18.,250.,40.),loc("Назначения клавиш","Key bindings"),false);}
+    p.rect(news,if self.highlighted(WHATS_NEW){LINE}else{PANEL},8.);
+    p.border(news,LINE,1.,8.,None);
+    super::release_history::clock(p,news.x+12.,news.y+10.,16.);
+    vp_label(p,loc("Что нового","What’s new"),news.x+37.,news.y+23.,14.,WHITE,true);
+    p.hit(WHATS_NEW,Part::Button,news);
     icon(p,Icon::Search,bar.x+14.,bar.y+12.,16.,SUB);
     let active=self.page.list()&&(self.search_focused||!self.settings_search.is_empty());
     let query=if active{
         let text=format!("{}{}",self.settings_search,if self.search_focused{"|"}else{""});
-        fit(p,&text,146.,14.)
+        fit(p,&text,126.,14.)
     }else{loc("Поиск","Search").into()};
     vp_label(p,&query,bar.x+42.,bar.y+25.,14.,if active{WHITE}else{SUB},false);
     p.hit(FIND,Part::Button,bar);

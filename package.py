@@ -6,6 +6,11 @@ inst=here/'installer'
 l=Path(os.environ.get('VP_LMB_SOURCE',here/'lmb/source'))
 c=Path(os.environ.get('VP_CONTINUED_SOURCE',here/'continued/build'))
 ui=Path(os.environ.get('VP_PANEL',here/'continued/ui'))
+pinned={'vodka-continued.exe': 'FB68CBCA8ABBB07DAAE93C3D0EE620DB1991DC9E51179065BFEA031D0550B49F', 'VodkaMenu.exe': 'BEE421640FB107E246A238E5F4DE7CC0921F621DFE116C6D474DA322B89CDB5D', 'profile.ini': '3880450CE4A055838AD551A15EE4B6953C41BA32C26D1F750B2C5652D872F9CA', 'larp.exe': 'AFD2AA5676D70F705505124E5DBD7B6B13547B973A25F0B21ED75C5039000920', 'larp-znver5.exe': '821EBB3B2DDD1572653D9B3D56B931BF6CA4C7860CEC3AC13AD44AFFE3159134', 'vpimport.exe': '7401797056CE7A184C4080BDE0E7CFAF89EFA93A2AB1257C88CE6ABDD9B760CB'}
+use_verified=(here/"verified").is_dir()
+for name,digest in (pinned.items() if use_verified else []):
+    path=here/'verified'/name
+    if hashlib.sha256(path.read_bytes()).hexdigest().upper()!=digest:raise ValueError(name)
 schemas = {
 'lmb':{
 'larp-launcher.exe':l/'launcher/target/release/larp-launcher.exe',
@@ -19,8 +24,9 @@ schemas = {
 'VodkaMenu.exe':ui/'payload/VodkaMenu.exe',
 'profile.ini':c/'profile.ini'
 }}
-notices="""Vodka Patch 1.1.2 · unofficial community build, modified launcher and overlay
-https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v1.1.2
+notices="""Vodka Patch 1.1.2.1 · unofficial community build, modified launcher and overlay
+https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v1.1.2.1
+Launcher history update 1.1.2.1 uses the same game runtimes as 1.1.2.
 GPL-3.0 source and build instructions in the source archive on the release page.
 Vodka Continued 1.1.2 · https://git.gtahub.st/ClemEsBot1/vodka-continued
 Larp More Better 0.8.1 · https://github.com/larp-more-better/larp-more-better
@@ -45,6 +51,8 @@ for key,files in schemas.items():
     hashes=[]
     with ZipFile(inst/(key+'.zip'),'w',ZIP_DEFLATED,compresslevel=6) as z:
         for name,path in files.items():
+            if use_verified and Path(name).name in pinned:
+                path=here/'verified'/Path(name).name
             raw=path.read_bytes()
             validate(name,raw)
             hashes.append(hashlib.sha256(raw).hexdigest().upper())

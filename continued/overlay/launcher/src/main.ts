@@ -117,6 +117,7 @@ import './shell.css'
 import './redesign.css'
 import './splash.css'
 import './continued.css'
+import './release-history.css'
 import { showRow, stepRow } from './pages/settings/selector'
 
 // Read the backend's committed profile generation independently of the visible tab.

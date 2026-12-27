@@ -11,6 +11,7 @@ pub(super) const CREATE:u32=30005;
 pub(super) const CONFIRM:u32=30006;
 pub(super) const CANCEL_VP:u32=30007;
 pub(super) const VIEW_STATUS:u32=30008;
+pub(super) const WHATS_NEW:u32=30009;
 pub(super) const SELECT:u32=30100;
 pub(super) const DELETE:u32=30200;
 #[derive(Default)]
@@ -18,6 +19,7 @@ pub(super) struct Personal {pub(super) keys:bool,pub(super) capture:Option<usize
 impl AppState {
  pub(super) fn vp_action(&mut self,id:u32)->Result<Action>{
     match id{
+        WHATS_NEW=>self.open_journal()?,
         LANG_RU|LANG_EN=>{let tag=if id==LANG_RU{"ru"}else{"en"};if !self.smoke{std::fs::write(self.root.join("vp-language.txt"),tag)?}set_language(tag);self.hover=None;},
         30010=>{self.vp=Personal{keys:true,..Default::default()};},
         30300..=30339 if self.writable()=>{self.vp.capture=Some((id-30300)as usize);},
