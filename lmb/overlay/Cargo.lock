@@ -385,12 +385,16 @@ dependencies = [
  "larp-pipeline",
  "larp-recomp",
  "larp-shader",
+ "larp-shader-abi",
  "larp-tracy",
  "larp-weather",
  "memchr",
  "mimalloc",
+ "serde",
+ "serde_json",
  "tracing",
  "walkdir",
+ "windows",
  "windows-sys",
 ]
 
@@ -441,10 +445,14 @@ dependencies = [
  "larp-formats",
  "larp-ingame-ui",
  "larp-pipeline",
+ "larp-settings-core",
  "larp-shader",
+ "larp-shader-abi",
  "larp-tracy",
  "larp-ui",
  "larp-ui-d3d12",
+ "serde_json",
+ "sha2",
  "tracing",
  "unicode-ident",
  "windows",
@@ -469,6 +477,7 @@ dependencies = [
  "larp-tracy",
  "loom",
  "opus-pure",
+ "serde_json",
  "tracing",
  "windows",
  "windows-sys",
@@ -523,6 +532,7 @@ name = "larp-recomp"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "larp-core",
  "larp-loader",
  "tracing",
  "windows-sys",
@@ -537,12 +547,44 @@ name = "larp-shader"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "larp-shader-abi",
  "larp-tracy",
  "thiserror",
  "unicode-ident",
  "windows",
  "windows-sys",
  "zlib-rs",
+]
+
+[[package]]
+name = "larp-shader-abi"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "larp-tracy",
+ "thiserror",
+ "unicode-ident",
+ "zlib-rs",
+]
+
+[[package]]
+name = "larp-shader-baker"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "clap",
+ "flate2",
+ "larp-gpu",
+ "larp-pipeline",
+ "larp-shader",
+ "larp-shader-abi",
+ "memchr",
+ "mimalloc",
+ "serde",
+ "serde_json",
+ "windows",
+ "windows-sys",
 ]
 
 [[package]]
@@ -793,6 +835,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
+ "serde_derive",
 ]
 
 [[package]]

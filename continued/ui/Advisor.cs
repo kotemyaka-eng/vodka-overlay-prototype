@@ -35,7 +35,8 @@ internal sealed class Advisor {
             case "shared":
             case "commit":return new Advisor(value(0)=="shared"?word("Общая память GPU","Shared GPU memory"):
                 word("ОЗУ и файл подкачки","RAM and page file"),en?n+" GB left":"Свободно "+n+" ГБ",
-                word("Попробуй закрыть фоновые приложения.","Try closing background applications."),true);
+                value(0)=="shared"?word("Закрой ненужные фоновые приложения.","Close unused background applications."):
+                word("Проверь лимит памяти в разделе «Система».","Check the commit limit under System."),true);
             default:return new Advisor(word("Идёт замер","Measuring"),"—",word("Ожидаем данные от игры.","Waiting for a frame sample."));
         }
     }

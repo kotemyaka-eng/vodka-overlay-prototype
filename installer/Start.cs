@@ -63,7 +63,7 @@ internal sealed class ProgressWindow:Form {
         apply.Enabled=!working&&n>0;close.Enabled=!working;
     }
     void Choose(int i){
-        using(var dialog=new FolderBrowserDialog{ShowNewFolderButton=false,Description=i==0?"Папка с vodka-continued-launcher.exe и vodka-continued.exe":"Папка LMB с larp-launcher.exe и bin"}){
+        using(var dialog=new FolderBrowserDialog{ShowNewFolderButton=false,Description=i==0?"Папка с vodka-continued-launcher.exe и vodka-continued.exe":"Папка LMB 0.9.1 с larp-launcher.exe и tools"}){
             if(Directory.Exists(dirs[i]))dialog.SelectedPath=dirs[i];
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             string folder=dialog.SelectedPath;
@@ -82,7 +82,7 @@ internal sealed class ProgressWindow:Form {
         head.Paint+=(s,e)=>{for(int j=0;j<3;j++)using(var pen=new Pen(Color.FromArgb(100+75*j,orange),5))
             e.Graphics.DrawLine(pen,24+j*8,43,32+j*8,23);};
         Caption(head,"VODKA PATCH",57,13,340,40,new Font("Bahnschrift",18,FontStyle.Bold),fg);
-        Caption(head,PatchVersion.File,436,13,111,40,new Font("Consolas",11,FontStyle.Bold),orange);
+        Caption(head,PatchVersion.Number,436,13,111,40,new Font("Consolas",11,FontStyle.Bold),orange);
         Caption(this,"Выбери лаунчеры для обновления",24,75,500,40,new Font("Segoe UI",13,FontStyle.Bold),fg);
 
         for(int n=0;n<2;n++){
@@ -99,7 +99,7 @@ internal sealed class ProgressWindow:Form {
             box.Paint+=(s,e)=>{using(var pen=new Pen(check.Checked?Color.FromArgb(150,90,35):Color.FromArgb(66,66,69)))
                 e.Graphics.DrawRectangle(pen,0,0,box.Width-1,box.Height-1);};
         }
-        message=Caption(this,"Закрой игру и выбранные лаунчеры. Профили и настройки сохранятся. При ошибке установщик вернёт исходные файлы.",24,278,500,89,Font,muted);
+        message=Caption(this,"Закрой игру и лаунчеры. Для LMB после установки пройди Native Setup. Готовые пакеты текстур и сохранения останутся на месте.",24,278,500,89,Font,muted);
         count=Caption(this,"",24,380,215,36,Font,muted);
         close=ActionButton(this,"Закрыть",262,380,115);
         apply=ActionButton(this,"Установить",389,380,136,true);

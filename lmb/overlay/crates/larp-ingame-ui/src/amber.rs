@@ -139,7 +139,7 @@ pub(super) fn menu(p:&mut Painter,v:&View,achievements:Option<&AchievementsSnaps
  let gpu=short(p,v.status.specs.as_str().split(['·','|']).next().unwrap_or("").trim_start_matches("NVIDIA "),158.,12.);
  let cpu=short(p,larp_settings_core::profiles::cpu_title(),158.,12.);
  let memory=format!("VRAM {:.1} / {:.1} {}",v.status.vram_used_gb,v.status.vram_total_gb,lang("ГБ","GB"));
- for (dy,glyph,text) in [(501.,Icon::Gpu,if gpu.is_empty(){"LMB  0.8.1"}else{&gpu}),(523.,Icon::Cpu,cpu.as_str()),(545.,Icon::Ram,memory.as_str())]{
+ for (dy,glyph,text) in [(501.,Icon::Gpu,if gpu.is_empty(){"LMB  0.9.1"}else{&gpu}),(523.,Icon::Cpu,cpu.as_str()),(545.,Icon::Ram,memory.as_str())]{
     icon(p,glyph,x+18.,y+dy-11.,14.,if dy==501.{OR}else{DIM});
     txt(p,x+41.,y+dy,text,12.,if dy==501.{FG}else{DIM},true);
  }

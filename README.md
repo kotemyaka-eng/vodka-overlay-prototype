@@ -1,53 +1,47 @@
-# Vodka Patch 1.1.2.1
+# Vodka Patch 1.1.3
 
-[Скачать для Windows x64](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/Vodka-Patch-1.1.2.1.exe) · [Исходники для сборки](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/Vodka-Patch-1.1.2.1-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.2.1/SHA256SUMS.txt) · [English](#english)
+[Скачать для Windows x64](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.3/Vodka-Patch-1.1.3.exe) · [Исходники для сборки](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.3/Vodka-Patch-1.1.3-source.zip) · [SHA-256](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/download/v1.1.3/SHA256SUMS.txt) · [English](#english)
 
-Неофициальное оформление для **Vodka Continued 1.1.2** и **Larp More Better 0.8.1**. Выбери один лаунчер или оба. Установщик больше не предлагает оригинальную VODKA и Americas Launcher. [Предыдущие выпуски](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases) остались в истории.
+Неофициальное оформление и внутриигровые панели для **Vodka Continued 1.1.3** и **Larp More Better 0.9.1**. Один установщик для одного или обоих лаунчеров. [История выпусков](https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases).
 
-## Что нового в 1.1.2.1
+> **LMB перешёл на Native Setup.** Сначала обнови штатный лаунчер до 0.9.1, затем поставь патч и выполни «Первый запуск → Подготовить игру». После смены библиотек этот шаг может понадобиться повторно, даже если игра уже запускалась.
 
-В шапке каждого лаунчера появилась кнопка **«Что нового»** рядом с RU/EN. Она открывает историю выпусков разработчиков с выбранной установленной версией. Для чтения встроенных материалов интернет не нужен.
+![Лаунчер Vodka Continued](previews/continued-ru.png)
 
-![История выпусков Vodka Continued](previews/continued-news.png)
+## Как установить
 
-- **Continued** — шесть стабильных выпусков от 1.0.0 до 1.1.2.
-- **LMB** — шесть выпусков от 0.6.0 до 0.9.1. В этом установщике поддерживается LMB **0.8.1**. Записи о 0.9.x доступны для чтения.
-- В окне можно менять язык статьи, переходить к разделам и открывать первоисточник. Таблицы FPS показывают результаты разработчиков в указанных условиях.
-- Если штатная проверка нашла более свежий стабильный выпуск, до появления перевода можно прочитать оригинал. Автоматического перевода нет.
+1. Установи совместимую версию нужного проекта или обнови её штатными средствами. При первом запуске Continued укажи папку игры. Если у тебя LMB 0.8.x, следуй [инструкции перехода LMB](https://github.com/larp-more-better/larp-more-better/releases/tag/v0.9.0).
+2. Закрой игру и оба лаунчера. Запусти установщик патча и проверь отмеченные папки. При необходимости нажми «Папка…». При несовпадении версии установка в эту папку будет недоступна.
+3. Для LMB открой лаунчер и пройди Native Setup. Готовые совместимые пакеты текстур .txp используются повторно. При первой подготовке полного набора понадобится около 65 ГБ свободного места. После 0.8.x потребуется подготовка шейдеров.
+4. Запускай игру через соответствующий лаунчер. **F9** переключает верхнюю полоску, нижнюю, подробную панель и скрытый режим. **F10** открывает настройки. **Ctrl+F** включает поиск.
 
-[История LMB](previews/lmb-news.png) · [Пример замеров FPS](previews/lmb-tests.png) · [Главное окно Continued](previews/continued-ru.png)
+Патч заменяет поддерживаемые исполняемые файлы. При ошибке записи выполняется откат. Постоянных резервных копий и отдельного деинсталлятора нет. Для возврата к штатному интерфейсу восстанови оригинальные программы из выпуска нужного проекта. Для LMB после этого снова запусти Native Setup. Очередное обновление самих лаунчеров может заменить патч.
 
-## Установка
+## Что изменилось
 
-1. Открой совместимый лаунчер, выполни начальную настройку и закрой его вместе с игрой.
-2. Запусти установщик и проверь отмеченные папки. Если путь не определился, нажми «Папка…». При несовпадении версии установка в эту папку будет недоступна.
-3. Нажми «Установить». Запускай игру через выбранный лаунчер.
+**Vodka Continued 1.1.3.** Перенесены исправления раннего вылета и диагностика нехватки памяти. В лаунчере виден прогресс первой подготовки Native. Исправления Native относятся к отдельному рендереру со своим меню. Наши F9 и F10 работают в стандартном режиме. Профили Continued синхронизируются с F10 и остаются отдельными от LMB.
 
-Файлы игры, модели NVIDIA и личные профили в EXE не входят. Патч заменяет исполняемые файлы выбранной сборки. Во время записи возможен откат при ошибке. Постоянной резервной копии и отдельного деинсталлятора нет. Для возврата к штатному интерфейсу восстанови оригинальные программы из выпуска соответствующего проекта. Обновление лаунчера может заменить патч.
+[Что нового в 1.1.3](previews/history-ru.png) · [English UI](previews/continued-en.png) · [Небольшое окно](previews/continued-small.png) · [F9](previews/continued-f9.png) · [F10](previews/continued-f10.png)
 
-## Возможности лаунчеров
+**LMB 0.9.1.** Переведён мастер Native Setup. Сохранены профили, темы, достижения и меню F9/F10. На этапе установки обновляются лаунчер и две библиотеки в tools для x86-64-v3 и Zen 5. Установщик не трогает созданный пользователем larp.exe, манифесты, сохранения и пакеты текстур. Преобразование локальных данных выполняет сам LMB. Старые EXE в bin, если они остались от 0.8.1, не используются для определения версии. Некоторые технические подсказки могут оставаться на английском.
 
-**Vodka Continued.** Верхние вкладки, профиль и поиск видны сразу. Рядом с кнопками окна можно переключить RU/EN. В стандартном рендерере F9 переключает счётчик сверху, снизу, подробную панель справа и скрытый режим. В F10 есть поиск и синхронизация профилей с лаунчером. Экспериментальный Native запускает отдельную программу со своим меню.
+![Подготовка игры в LMB](previews/lmb-native-setup-ru.png)
 
-При первой установке настройки и профили копируются локально в отдельную конфигурацию Continued. Приоритет у существующей конфигурации патча, затем у стандартной конфигурации лаунчера в AppData, затем у переносной. Сохранения и кэш остаются по прежним путям. Изменения в Continued и LMB не синхронизируются между лаунчерами.
+[Главная](previews/lmb-runtime-0.png) · [Экран](previews/lmb-runtime-2.png) · [Управление](previews/lmb-runtime-3.png) · [Что нового](previews/lmb-release-091-ru.png) · [F9](previews/lmb-f9.png) · [F10](previews/lmb-f10.png) · [Достижения](previews/lmb-achievements.png)
 
-[English UI](previews/continued-en.png) · [Маленькое окно](previews/continued-small.png) · [F9](previews/continued-f9.png) · [F10](previews/continued-f10.png)
+История «Что нового» содержит 7 выпусков Continued и 6 выпусков LMB на русском и английском языках. Кнопка «Оригинал» открывает страницу разработчиков. Для будущих версий автоматического перевода нет.
 
-**LMB.** Обновлены оформление настроек лаунчера, шрифты, переключатели, ползунки и график F9. Сохранились пользовательские темы и управление. С прошлого публичного выпуска добавлены достижения и статус DLSS 5 в F10. Исправлено зависание при поиске модели нейрорендеринга во время запуска Streamline. Нейрорендеринг остаётся экспериментальным. Если изображение пересвечено или цвета искажены, отключи его и перезапусти игру.
-
-![Настройки LMB](previews/lmb-controls.png)
-
-[Главная](previews/lmb-home.png) · [Графика](previews/lmb-settings.png) · [Экран](previews/lmb-launcher.png) · [F9](previews/lmb-f9.png) · [F10](previews/lmb-f10.png) · [Достижения](previews/lmb-achievements.png)
-
-Снимки сделаны с тестовыми данными. Значения FPS и статусы оборудования приведены для примера. Испытания проведены на уровне программных тестов и установки в изолированных папках. Игровая производительность и работа всех GPU не проверены. Для сборки Continued не использовался профиль оптимизации PGO разработчиков.
+Снимки сделаны на тестовых данных. Игра и полная подготовка на пользовательских файлах не запускались. Изменение FPS не измерялось. В пакете нет файлов игры, готовых пакетов текстур, драйверов, моделей NVIDIA или личных профилей.
 
 ## English
 
-Community UI patch for **Vodka Continued 1.1.2** and **LMB 0.8.1** on Windows x64. Close the game and launchers, run the installer, review the selected folders, then install. Only supported builds are accepted. To revert, restore the original executables from the corresponding upstream release. Save data and shader caches remain in place. The installer does not keep permanent backups.
+Community UI patch for **Vodka Continued 1.1.3** and **LMB 0.9.1**, Windows x64. Update the original programs first, close both launchers and the game, then run the installer. Select one or both supported targets. The patch preserves existing user data. It does not keep permanent backups.
 
-Continued adds a RU/EN shortcut, a compact settings view and shared launcher/F10 profiles. Custom overlays target its standard renderer. Native uses a separate executable. LMB keeps its controls and telemetry with a refreshed appearance. Hardware values in screenshots are examples. No gameplay or performance claims are made.
+For **LMB**, run **Native Setup → Prepare to Play** after installing the patch. This stage may be required again after changing the two runtime DLLs in tools. Existing matching .txp packs can be reused. LMB itself creates the local game executable. When reverting, restore the original package and repeat setup. For **Continued**, the custom F9 and F10 panels target the standard renderer. Its experimental Native renderer is a separate program.
 
-**What’s new in 1.1.2.1.** Both launchers now have a release journal next to RU/EN. Six stable releases per project are included in English and Russian. Switch languages inside the journal, jump to a topic, or check the original announcement. The installed version opens first. LMB 0.9.x entries are for reference only. The installer targets LMB 0.8.1.
+[English setup](previews/lmb-native-setup-en.png) · [LMB release history](previews/lmb-release-091-en.png) · [Continued release history](previews/history-en.png)
+
+The screenshots use test data. No live gameplay, conversion of user game files or GPU performance comparison was performed. Game files and third-party driver models are not included.
 
 ## Source and build
 
@@ -59,4 +53,4 @@ Continued adds a RU/EN shortcut, a compact settings view and shared launcher/F10
 
 The Git tree is a review overlay. Download the **complete source archive** from the release assets for a local build. Extract it to a short path such as `C:\vp`. Run `pwsh -File ./build-universal.ps1` from that directory with Rust 1.98.1 MSVC x64, Windows SDK with DXC, VS C++ Build Tools, .NET Framework 4.8, WebView2, Python 3, Node 22+ and pnpm installed. Dependency downloads require a network connection. The build fetches pinned FidelityFX source files and checks their hashes. The output is in `installer/`.
 
-Based on [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/tag/vodka-continued-1.1.2) and [Larp More Better](https://github.com/larp-more-better/larp-more-better/tree/v0.8.1). See [GPL](LICENSE), [Lucide](LICENSE-Lucide) and the bundled font licences. LMB localization adapts [suckbus/LarpMoreBetter-zh-CN](https://github.com/suckbus/LarpMoreBetter-zh-CN) with machine-assisted translation and manual editing. The illustrated banner is separate from the code. No rights to third-party characters or trademarks are claimed. This project is unaffiliated with the original teams. Code and UI work were assisted by OpenAI Codex.
+Based on [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/tag/vodka-continued-1.1.3) and [Larp More Better](https://github.com/larp-more-better/larp-more-better/tree/v0.9.1). See [GPL](LICENSE), [Lucide](LICENSE-Lucide) and the bundled font licences. LMB localization adapts [suckbus/LarpMoreBetter-zh-CN](https://github.com/suckbus/LarpMoreBetter-zh-CN) with machine-assisted translation and manual editing. The illustrated banner is separate from the code. No rights to third-party characters or trademarks are claimed. This project is unaffiliated with the original teams. Code and UI work were assisted by OpenAI Codex.

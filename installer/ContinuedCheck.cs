@@ -4,7 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  static void CheckContinued(string test,string install,string original,string shared){
-    Test(FitsC(install),"Continued 1.1.2 supported hashes");
+    Test(FitsC(install),"Continued 1.1.3 supported hashes");
     var retired=From(test,"retired");
     Write(From(retired,"vodka.exe"),"ignored");
     Write(From(retired,"vodka-launcher.exe"),"ignored");
@@ -52,8 +52,7 @@ internal sealed partial class Patch {
     var tx=new Transaction();
     StageC(mock,tx,From(test,"c-job2"),src,cfg,dst,target);
     Test(tx.Commit()&&FitsC(mock)&&cn.Select((n,j)=>Hash(From(mock,n))==CHashes.Files[j]).All(f=>f),"Continued install and hashes");
-    if(previous[0]==PreviousCLauncher)
-       Test(previous[0]!=CHashes.Files[0]&&previous[1]==CHashes.Files[1]&&previous[2]==CHashes.Files[2],"Continued history upgrades launcher only");
+    Test(previous[0]!=CHashes.Files[0]&&previous[1]!=CHashes.Files[1],"Continued 1.1.3 launcher and runtime upgraded");
     var doc=json.Deserialize<Dictionary<string,object>>(Read(target));
     Test(Value(doc,"activeProfile")=="Ультра_DLSS_5"&&((Dictionary<string,object>)doc["profiles"]).Count==3,"1 active and 3 saved launcher profiles");
     Test(Directory.GetFiles(From(dst,"presets"),"p-*.vpc").Length==4&&Read(From(dst,"presets/selected.txt"))=="Ультра_DLSS_5","4 F10 profiles, no stale preset");

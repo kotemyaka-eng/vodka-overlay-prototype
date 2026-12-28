@@ -715,6 +715,8 @@ mod tests {
     }
     #[test]
     fn update_link_is_confined_to_lmb_stable_tags() -> Result<()> {
+        let current = Journal::new(env!("CARGO_PKG_VERSION"))?;
+        assert_eq!(current.entries[current.selected].version, "0.9.1");
         let mut j = Journal::new("v0.8.1")?;
         let mut info =
             updater::parse_release_json(br#"{"tag_name":"v9.1.0","html_url":"https://evil.invalid/x"}"#)?;

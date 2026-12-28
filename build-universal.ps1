@@ -8,7 +8,7 @@ $root=$PSScriptRoot
 $lm=Join-Path $root 'lmb/source'
 $vc=Join-Path $root 'continued/build'
 if(!(Test-Path "$vc/Cargo.toml") -or !(Test-Path "$lm/Cargo.toml")){
-    throw 'Extract the Vodka-Patch-1.1.2.1-source.zip asset from Releases before building.'
+    throw 'Extract the Vodka-Patch-1.1.3-source.zip asset from Releases before building.'
 }
 # Overlay edits in the review tree have priority.
 foreach($target in 'continued','lmb'){
@@ -28,8 +28,8 @@ $env:CARGO_PROFILE_RELEASE_STRIP='symbols'
 $sep=[char]31
 $flags="--remap-path-prefix=$env:USERPROFILE=/builder"+$sep+"--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder"+$sep+"--remap-path-prefix=$root=/sources"
 $vcflags=$flags+$sep+'-C'+$sep+'link-arg=/PDBALTPATH:%_PDB%'
-$env:VODKA_SOURCE_COMMIT='8d539d402e1c9d980677b20888ce91b287e6720b'
-$env:VODKA_BUILD_ID='8d539d402e1c-20261227102500'
+$env:VODKA_SOURCE_COMMIT='b2676aa62d760f406d9b7a07502d420ffcee4076'
+$env:VODKA_BUILD_ID='b2676aa62d76-20261228104500'
 $env:LARP_FFX_DIR=Join-Path $root 'continued/ffx-stock'
 $env:VP_FFX_STAGE=Join-Path $vc 'target/ffx-stage'
 $env:VP_LMB_SOURCE=$lm
@@ -50,10 +50,12 @@ try {
     Invoke-VerifiedCargo @('build','--locked','--release','--bin','larp-launcher')
     & "$root/continued/ui/panel-build.ps1"
     Set-Location $lm
+    $env:_LINK_="/PDBALTPATH:%_PDB%"
     $env:CARGO_ENCODED_RUSTFLAGS=$flags+$sep+'-C'+$sep+'target-cpu=x86-64-v3'
-    Invoke-VerifiedCargo @('build','--locked','--release','-p','larp','--bin','larp')
+    Invoke-VerifiedCargo @('build','--locked','--release','-p','larp','--lib')
     $env:CARGO_ENCODED_RUSTFLAGS=$flags+$sep+'-C'+$sep+'target-cpu=znver5'
-    Invoke-VerifiedCargo @('build','--locked','--release','--target','x86_64-pc-windows-msvc','-p','larp','--bin','larp')
+    Invoke-VerifiedCargo @('build','--locked','--release','--target','x86_64-pc-windows-msvc','-p','larp','--lib')
+    $env:_LINK_=$null
     Set-Location "$lm/launcher"
     $env:CARGO_ENCODED_RUSTFLAGS=$flags
     Invoke-VerifiedCargo @('build','--locked','--release','-p','larp-launcher','--bin','larp-launcher','--example','vpimport')

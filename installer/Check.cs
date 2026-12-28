@@ -35,9 +35,18 @@ internal sealed partial class Patch{
      var source=Path.GetFullPath(args[2]);
      var config=Path.GetFullPath(args[3]);
      var originalHash=Hash(From(origin,"lmb.toml"));
-     foreach(var name in lmbNames.Concat(new[]{"bin/version.json","lmb.toml"}))Copy(From(origin,name),From(mock,name));
-     Test(FitsLmb(mock),"LMB 0.8.1 detected");
-     var exe=From(mock,"bin/larp-znver5.exe");
+     foreach(var name in lmbNames.Concat(new[]{"release-manifest.json","tools/larp_hal.dll","lmb.toml"}))Copy(From(origin,name),From(mock,name));
+     Test(FitsLmb(mock),"LMB 0.9.1 detected using release-manifest");
+     var exe=From(mock,"tools/larp_runtime_znver5.dll");
+     var manifest=From(mock,"release-manifest.json");
+     string good=Hash(manifest);
+     File.AppendAllText(manifest,"corrupt");
+     Test(!FitsLmb(mock),"LMB unexpected manifest rejected");
+     Copy(From(origin,"release-manifest.json"),manifest);
+     Write(From(mock,"bin/version.json"),"{\"version\":\"0.8.1\"}");
+     Test(FitsLmb(mock),"stale bin/version.json ignored");
+     string[] untouched={"larp.exe","larp_runtime.dll","larp-manifest.json","packs/fixture.txp","bin/larp.exe","bin/larp-znver5.exe"};
+     foreach(var n in untouched)Write(From(mock,n),"user file");
      var before=lmbNames.Select(n=>Hash(From(mock,n))).ToArray();
      var job=From(test,"job");Directory.CreateDirectory(job);
      var iniPath=From(mock,"lmb.toml");
@@ -52,9 +61,9 @@ internal sealed partial class Patch{
      }
      Test(failed&&lmbNames.Select((n,j)=>Hash(From(mock,n))==before[j]).All(k=>k)&&Hash(iniPath)==initialTestHash,"rollback with locked settings");
      Test(!File.Exists(From(mock,"vp-import-v1.done")),"no marker after rollback");
-     if(before.SequenceEqual(Previous112)||before.SequenceEqual(Previous26)||before.SequenceEqual(Previous25)||before[0]==Previous24[0]||before[0]==PreviousLauncher||before[0]==Previous22[0]||before[0]==Previous23[0]||before[0]==Public23){
+     if(File.Exists(From(origin,"vp-import-v1.done"))){
        var update=Path.Combine(test,"update");
-       foreach(var name in lmbNames.Concat(new[]{"bin/version.json","lmb.toml","vp-import-v1.done"})) Copy(From(origin,name),From(update,name));
+       foreach(var name in lmbNames.Concat(new[]{"release-manifest.json","tools/larp_hal.dll","lmb.toml","vp-import-v1.done"})) Copy(From(origin,name),From(update,name));
        var personal=Directory.GetFiles(From(origin,"presets"),"vp-*.toml");
        foreach(var f in personal)Copy(f,From(update,"presets/"+Path.GetFileName(f)));
        var saveSentinel=From(update,"data/7952987A/saves/fixture/slot/manifest");
@@ -71,15 +80,12 @@ internal sealed partial class Patch{
        var savedTheme=From(update,"vp-theme.txt");
        File.WriteAllText(savedTheme,"accent=#5ADBB2\n",utf8);
        LmbOnly(update,source,config,test);
-       if(before.SequenceEqual(Previous26)||before.SequenceEqual(Previous25))
-          Test(before[1]!=expected[1]&&before[2]!=expected[2],"both LMB engines upgraded");
-       if(before.SequenceEqual(Previous112))
-         Test(before[0]!=expected[0]&&before[1]==expected[1]&&before[2]==expected[2],"LMB history updates only launcher, both engines unchanged");
+       Test(before[1]!=expected[1]&&before[2]!=expected[2],"both staged LMB runtimes updated");
        Test(Hash(modelFile)==oldModel,"local DLSS 5 model preserved");
        Test(Hash(saveSentinel)==oldSave&&Hash(achState)==oldAch,"save and achievements sentinel unchanged");
        Test(File.ReadAllText(savedTheme)=="accent=#5ADBB2\n","custom theme retained");
 
-       Test(Hash(From(update,"larp-launcher.exe"))==expected[0]&&FitsLmb(update),"upgrade from "+(before.SequenceEqual(Previous112)?"1.1.2":before.SequenceEqual(Previous26)?"0.9.2.6/7":before.SequenceEqual(Previous25)?"0.9.2.5":before[0]==Previous24[0]?"0.9.2.4":before[0]==PreviousLauncher?"0.9.2.1":before[0]==Previous22[0]?"0.9.2.2":"0.9.2.3"));
+       Test(Hash(From(update,"larp-launcher.exe"))==expected[0]&&FitsLmb(update),"LMB launch upgrade with existing profiles");
        Test(Hash(From(update,"lmb.toml"))==originalHash&&personal.Length==4&&personal.All(f=>Hash(f)==Hash(From(update,"presets/"+Path.GetFileName(f)))),"all four preset files and current settings unchanged");
        Test(Hash(From(update,lmbNames[1]))==expected[1]&&Hash(From(update,lmbNames[2]))==expected[2],"both theme-aware engines installed");
      }
@@ -94,6 +100,8 @@ internal sealed partial class Patch{
      File.AppendAllText(ini,"\n# changed by user\n");
      string changed=Hash(ini);
      Test(LmbOnly(mock,source,config,test).Contains("уже")&&Hash(ini)==changed,"repeat installation preserves edits");
+     Test(untouched.All(n=>Read(From(mock,n))=="user file"),"native output, game files, old EXEs and TXP packs untouched");
+     Test(Hash(manifest)==good&&Hash(From(mock,"tools/larp_hal.dll"))==HalHash,"official manifest and HAL unchanged");
      File.AppendAllText(exe,"different");
      Test(!FitsLmb(mock),"unknown build rejected");
      Test(!Directory.GetFiles(mock,"*.old",SearchOption.AllDirectories).Any()&&!Directory.GetFiles(mock,"*.bak",SearchOption.AllDirectories).Any()&&!Directory.GetDirectories(test,"lmb-*").Any(),"no permanent rollback copies");
@@ -103,7 +111,7 @@ internal sealed partial class Patch{
      var fresh=From(test,"pair-continued");
      foreach(var f in cn)if(File.Exists(From(args[4],f)))Copy(From(args[4],f),From(fresh,f));
      var duo=From(test,"pair-lmb");
-     foreach(var f in lmbNames.Concat(new[]{"bin/version.json","lmb.toml","vp-import-v1.done"}))Copy(From(origin,f),From(duo,f));
+     foreach(var f in lmbNames.Concat(new[]{"release-manifest.json","tools/larp_hal.dll","lmb.toml","vp-import-v1.done"}))Copy(From(origin,f),From(duo,f));
      var keep=Hash(From(fresh,cn[0]));
      var lmbKeep=Hash(From(duo,lmbNames[0]));
      var current=From(test,"isolated/launcher-config.json");

@@ -64,7 +64,7 @@ impl AppState {
         p.text_center(label,r.x+20.,r.y+24.,ty(12.),if active{DARK}else{SUB});
         p.hit(id,Part::Button,r);
     }
-    for (j,(&title,rect)) in TABS.iter().zip(tab_rects(x,y)).enumerate(){
+    for (j,(&title,rect)) in TABS.iter().zip(tab_rects(p,x,y)).enumerate(){
       let title=if j==9{super::appearance::title()}else{title};
       let id=NAV+j as u32;let selected=self.page.tab()==Some(j);
       if selected||self.highlighted(id){p.rect(rect,if selected{Rgba::hex(0x342418)}else{PANEL},10.);}
@@ -85,7 +85,7 @@ impl AppState {
     let cpu=fit(p,vp::cpu_title(),176.,14.);
     vp_label(p,&cpu,x+49.,y+673.,14.,SUB,false);
     vp_label(p,&format!("VRAM {:.0} {}    |    {} {:.0} {}",self.hw.dedicated_mib.unwrap_or_default()as f64/1024.,loc("ГБ","GB"),loc("ОЗУ","RAM"),self.hw.ram_mib as f64/1024.,loc("ГБ","GB")),x+49.,y+700.,13.,SUB,true);
-    vp_label(p,"LMB   0.8.1",x+24.,y+767.,13.,SUB,true);
+    vp_label(p,concat!("LMB   ",env!("CARGO_PKG_VERSION")),x+24.,y+767.,13.,SUB,true);
  }
  fn vp_home(&mut self,p:&mut Painter,x:f32,y:f32){
     let extra=self.extra_width;
@@ -102,7 +102,7 @@ impl AppState {
     self.button(p,NAV+1,bx(488.,291.,218.,52.),loc("Настройки графики","Graphics settings"),false);
     vp_label(p,"Quality preset",x+280.,y+444.,20.,WHITE,true);
     self.button(p,PROFILES,bx(1058.+extra,414.,190.,39.),loc("Мои пресеты","My presets"),false);
-    self.cards(p,x+280.,y+466.,self.writable());
+    self.cards(p,x+280.,y+466.,968.+extra,self.writable());
     vp_label(p,"System health",x+280.,y+618.,20.,WHITE,true);
     let issues=self.health.as_ref().map(|r|r.checks.iter().filter(|c|matches!(c.severity,HealthSeverity::Critical|HealthSeverity::Warning)).count());
     let info=match issues{Some(0)=>tr("All good").to_owned(),Some(n)=>format!("{}  {n}",loc("Проблем","Issues")),None=>tr("Checking your PC…").to_owned()};
@@ -114,14 +114,35 @@ impl AppState {
      (loc("Частота экрана","Refresh rate"),self.hw.refresh.map(|n|format!("{} {}",n,loc("Гц","Hz"))).unwrap_or_else(||"—".into()))];
     boxy(p,bx(280.,640.,968.+extra,76.),PANEL);
     for(j,(title,value))in samples.iter().enumerate(){let xx=x+300.+j as f32*(237.+extra/4.);vp_label(p,title,xx,y+668.,15.,WHITE,true);vp_label(p,value,xx,y+697.,15.,SUB,false)}
-    let factor=(920.+extra)/920.;
-    let footer=|idx:f32,offset:f32,width:f32|bx(280.+12.*idx+offset*factor,742.,width*factor,40.);
-    self.button(p,STEAM,footer(0.,0.,184.),"Add to Steam",false);
-    self.button(p,HOME_ACHIEVEMENTS_PILL,footer(1.,184.,173.),"Achievements",false);
-    self.button(p,HOME_DLC_ULTIMATE,footer(2.,357.,172.),"DLC: Ultimate",self.home_dlc_owned(HOME_DLC_ULTIMATE));
-    self.button(p,HOME_DLC_VICE_CITY,footer(3.,529.,167.),"DLC: Vice City",self.home_dlc_owned(HOME_DLC_VICE_CITY));
-    self.button(p,NAV+7,footer(4.,696.,224.),"Mods",false);
-    if let Some(b)=self.banners().into_iter().next(){self.banner_strip(p,bx(280.,343.,968.+extra,65.),&b)}
+    let mut actions = Vec::new();
+    if !self.installed { actions.push((STEAM,"Add to Steam".to_owned())); }
+    if self.cfg.achievements.enabled { actions.push((HOME_ACHIEVEMENTS_PILL,"Achievements".to_owned())); }
+    if self.native_backend.is_some() { actions.push((OPEN_NATIVE_SETUP,"Native Setup".to_owned())); }
+    if let Some(clean) = self.cleanup.label(true) { actions.push((CLEAN,clean)); }
+    let mods = if self.cfg.mods.clean_launch {
+        loc("Включить моды","Enable mods")
+    } else if self.mod_inv.mods_active(false) {
+        loc("Отключить моды","Disable mods")
+    } else { "Mods" };
+    actions.push((HOME_MODS_PILL,mods.to_owned()));
+    let width=(980.+extra)/actions.len() as f32 - 12.;
+    for (i,(id,name)) in actions.into_iter().enumerate(){
+        let r=bx(280.+(width+12.)*i as f32,725.,width,52.);
+        if id==HOME_ACHIEVEMENTS_PILL && width>=244. {
+            self.paint_home_trophy_pill(p,r);
+        } else if id==CLEAN {
+            self.confirmable(p,id,r,&name,false);
+        } else {
+            self.button(p,id,r,&name,id==HOME_MODS_PILL && self.cfg.mods.clean_launch);
+        }
+    }
+    if self.native_install() && !self.native_setup.ready_to_play {
+        let state = &self.native_setup;
+        let progress = if state.scanning {state.current_item.clone()} else {state.texture_progress_text()};
+        let text = fit(p,&format!("{} · {}",progress,state.free_space_text()),880.+extra,font::CAPTION);
+        label(p,&text,x+310.,y+380.,font::CAPTION,AMBER);
+    }
+    self.paint_home_banners(p,x+extra-8.,y+72.);
  }
  fn vp_modal(&mut self,p:&mut Painter,x:f32,y:f32){
     if !self.vp.open&&!self.vp.health&&!self.vp.keys{return}

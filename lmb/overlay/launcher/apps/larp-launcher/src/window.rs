@@ -1,5 +1,5 @@
 //! HWND and swap chain ownership ends before crossing the Play boundary.
-use crate::gui::{Action, AppState, CloseGate, Input};
+use crate::gui::{Action, AppState, CloseGate, Cursor, Input};
 use anyhow::{Context, Result, ensure};
 use larp_launcher::{self as core, discover, updater::relaunch_launcher};
 use larp_ui::{
@@ -24,7 +24,10 @@ use windows::{
             Dxgi::{Common::*, *},
             Gdi::*,
         },
-        System::{Com::*, LibraryLoader::GetModuleHandleW, Threading::WaitForSingleObject},
+        System::{
+            Com::*, DataExchange::*, LibraryLoader::GetModuleHandleW, Memory::*,
+            Ole::CF_UNICODETEXT, Threading::WaitForSingleObject,
+        },
         UI::{
             HiDpi::*,
             Input::KeyboardAndMouse::*,
@@ -291,6 +294,7 @@ thread_local! {
     static VIEW:RefCell<Weak<RefCell<View>>>=const { RefCell::new(Weak::new()) };
     static QUEUE:RefCell<VecDeque<Event>>=const{RefCell::new(VecDeque::new())};
     static HIGH:Cell<Option<u16>>=const{Cell::new(None)};
+    static CURSOR:Cell<Cursor>=const{Cell::new(Cursor::Arrow)};
 }
 fn send(event: Event) {
     QUEUE.with_borrow_mut(|q| q.push_back(event));
@@ -308,6 +312,25 @@ fn character(unit: u16) {
             }
         }
     })
+}
+fn show_cursor(cursor: Cursor) {
+    let shape = match cursor {
+        Cursor::Arrow => IDC_ARROW,
+        Cursor::Hand => IDC_HAND,
+        Cursor::Text => IDC_IBEAM,
+    };
+    unsafe {
+        if let Ok(handle) = LoadCursorW(None, shape) {
+            SetCursor(Some(handle));
+        }
+    }
+}
+fn window_icon(instance: HINSTANCE) -> HICON {
+    unsafe {
+        LoadIconW(Some(instance), PCWSTR(1 as _))
+            .or_else(|_| LoadIconW(None, IDI_APPLICATION))
+            .unwrap_or_default()
+    }
 }
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
@@ -401,7 +424,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                 }
                 LRESULT(0)
             }
-            WM_KEYDOWN if matches!(w.0, 8 | 9 | 13 | 27 | 32 | 37..=40) => {
+            WM_SETCURSOR if l.0 as u32 & 0xffff == HTCLIENT => {
+                show_cursor(CURSOR.get());
+                LRESULT(1)
+            }
+            WM_KEYDOWN if w.0 == 9 && GetKeyState(VK_SHIFT.0 as i32) < 0 => {
+                send(Event::Input(Input::BackTab));
+                LRESULT(0)
+            }
+            WM_KEYDOWN if matches!(w.0, 8 | 9 | 13 | 27 | 32..=40) => {
                 if !matches!(w.0, 13 | 32) || l.0 & (1 << 30) == 0 {
                     send(Event::Input(Input::Key(w.0 as u32)));
                 }
@@ -433,6 +464,26 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                         let _ = ReleaseCapture();
                     }
                 }
+                LRESULT(0)
+            }
+            WM_PAINT if VIEW.with_borrow(Weak::upgrade).is_none() => {
+                let mut paint = PAINTSTRUCT::default();
+                let dc = BeginPaint(hwnd, &mut paint);
+                let mut area = RECT::default();
+                let _ = GetClientRect(hwnd, &mut area);
+                let brush = CreateSolidBrush(COLORREF(0x201010));
+                FillRect(dc, &area, brush);
+                let _ = DeleteObject(brush.into());
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, COLORREF(0xf8f8f8));
+                let mut text: Vec<_> = "Checking…".encode_utf16().collect();
+                DrawTextW(
+                    dc,
+                    &mut text,
+                    &mut area,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                let _ = EndPaint(hwnd, &paint);
                 LRESULT(0)
             }
             WM_PAINT => {
@@ -501,6 +552,7 @@ impl Surface {
                 lpszClassName: class,
                 lpfnWndProc: Some(proc),
                 hCursor: LoadCursorW(None, IDC_ARROW)?,
+                hIcon: window_icon(instance),
                 ..Default::default()
             };
             let _ = RegisterClassW(&wc);
@@ -820,6 +872,30 @@ fn shell_open(hwnd: HWND, target: &HSTRING, failure: &'static str) -> Result<()>
     }
     Ok(())
 }
+fn copy_text(hwnd: HWND, text: &str) -> Result<()> {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        OpenClipboard(Some(hwnd))?;
+        let copied = (|| -> Result<()> {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, size_of_val(wide.as_slice()))?;
+            let filled = (|| -> Result<()> {
+                let target = GlobalLock(memory).cast::<u16>();
+                ensure!(!target.is_null(), "Clipboard memory is unavailable");
+                target.copy_from_nonoverlapping(wide.as_ptr(), wide.len());
+                let _ = GlobalUnlock(memory);
+                SetClipboardData(CF_UNICODETEXT.0.into(), Some(HANDLE(memory.0)))?;
+                Ok(())
+            })();
+            if filled.is_err() {
+                let _ = GlobalFree(Some(memory));
+            }
+            filled
+        })();
+        let _ = CloseClipboard();
+        copied
+    }
+}
 fn motion() -> bool {
     let mut enabled = 1i32;
     unsafe {
@@ -842,6 +918,25 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                     .context("Could not open folder picker")?
                 {
                     a.choose(dir)?;
+                }
+            }
+            Action::PickNativeSource => {
+                let title = tr_wide("Select source game folder");
+                if let Some(dir) = folder(hwnd, PCWSTR(title.as_ptr()))
+                    .context("Could not open folder picker")?
+                {
+                    a.choose_native_source(dir)?;
+                }
+            }
+            Action::PickNativeInstall => {
+                let title = tr_wide("Select extracted Native installation");
+                if let Some(dir) = folder(hwnd, PCWSTR(title.as_ptr()))
+                    .context("Could not open folder picker")?
+                {
+                    return Ok(match a.choose_native_install(&dir)? {
+                        Action::None => None,
+                        action => Some(action),
+                    });
                 }
             }
             Action::PickCache => {
@@ -921,6 +1016,22 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
                     a.install_mfg_unlocker_file(path)?;
                 }
             }
+            Action::PickSm86Fg => {
+                let filters = [COMDLG_FILTERSPEC {
+                    pszName: w!("SM86 frame generation release (*.zip)"),
+                    pszSpec: w!("*.zip"),
+                }];
+                let files = pick_files(
+                    hwnd,
+                    w!("Select the SM86 frame generation ZIP"),
+                    false,
+                    &filters,
+                )
+                .context("Could not open the SM86 file picker")?;
+                if let Some(path) = files.into_iter().next() {
+                    a.install_sm86_file(path)?;
+                }
+            }
             Action::PickPresetImport => {
                 let names = [tr_wide("LMB Presets (.toml)"), tr_wide("All Files")];
                 let filters = [
@@ -969,6 +1080,10 @@ fn handle(a: &mut AppState, hwnd: HWND, effect: Result<Action>) -> Option<Action
             )?,
             Action::Draft(url) => {
                 shell_open(hwnd, &HSTRING::from(url), "Could not open your browser")?
+            }
+            Action::Copy(text) => {
+                copy_text(hwnd, &text).context("Could not copy to the clipboard")?;
+                a.toast("Copied to the clipboard".into(), None);
             }
             Action::Hide => unsafe {
                 let _ = ShowWindow(hwnd, SW_MINIMIZE);
@@ -1036,6 +1151,12 @@ impl View {
         self.exit
             .request(&mut self.app, act, relaunch_launcher)
             .then_some(Action::Quit)
+    }
+    fn update_cursor(&self) {
+        let cursor = self.app.cursor();
+        if CURSOR.replace(cursor) != cursor && self.app.pointer_inside() {
+            show_cursor(cursor);
+        }
     }
     fn render(&mut self, dirty: bool) -> bool {
         let hwnd = self.surface.hwnd;
@@ -1111,11 +1232,37 @@ fn buttons(state: &XINPUT_STATE) -> u16 {
         }
 }
 fn interact(root: &Path) -> Result<()> {
-    let mut app = AppState::open(root, core::state_dir()?.join("art"), false)?;
-    app.os_reduce = motion();
     QUEUE.with_borrow_mut(VecDeque::clear);
     let surface = Surface::new(false)?;
     let hwnd = surface.hwnd;
+    let root = root.to_owned();
+    let startup = AppState::start_gui(root, || Ok(core::state_dir()?.join("art")))?;
+    // Ignore clicks made on the loading screen. Close still works and
+    // resize, move and paint messages continue to reach the window.
+    unsafe {
+        let _ = UpdateWindow(hwnd);
+        while !startup.is_finished() {
+            let mut msg = MSG::default();
+            for _ in 0..64 {
+                if !PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    break;
+                }
+                if msg.message == WM_QUIT {
+                    return Ok(());
+                }
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if QUEUE.with_borrow_mut(|q| q.drain(..).any(|e| matches!(e, Event::Close))) {
+                return Ok(());
+            }
+            MsgWaitForMultipleObjectsEx(None, 30, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
+    }
+    let mut app = startup
+        .join()
+        .map_err(|_| anyhow::anyhow!("Startup check stopped"))??;
+    app.os_reduce = motion();
     let state = Rc::new(RefCell::new(View {
         app,
         surface,
@@ -1187,6 +1334,7 @@ fn interact(root: &Path) -> Result<()> {
             }
             let visible = v.render(dirty);
             dirty = false;
+            v.update_cursor();
             let mut wait = if !visible || v.surface.chain.as_ref().is_some_and(|c| c.occluded) {
                 dirty = true;
                 250
@@ -1233,10 +1381,86 @@ fn handoff(root: &Path, hw: &discover::Hardware) -> Result<std::process::Child> 
         .args(["--play", "--hardware"])
         .arg(serde_json::to_string(hw)?)
         .env("LMB_LAUNCHER_PARENT", "1")
+        .env_remove("LMB_GUI_RESTART_PID")
         .current_dir(root)
         .spawn()?)
 }
+fn open_window_slot() -> Result<(std::os::windows::io::OwnedHandle, bool)> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows::Win32::System::Threading::CreateMutexW;
+    unsafe {
+        let handle = CreateMutexW(None, false, w!("Local\\LarpMoreBetterLauncherGuiV1"))?;
+        let exists = GetLastError() == ERROR_ALREADY_EXISTS;
+        Ok((OwnedHandle::from_raw_handle(handle.0), exists))
+    }
+}
+fn claim_window() -> Result<Option<std::os::windows::io::OwnedHandle>> {
+    let (guard, exists) = open_window_slot()?;
+    unsafe {
+        Ok(crate::claim_gui(guard, exists, || {
+            // The first process may still be registering the window class.
+            for _ in 0..40 {
+                if let Ok(hwnd) = FindWindowW(w!("LarpLauncherWindow"), w!("LMB Launcher")) {
+                    if IsIconic(hwnd).as_bool() {
+                        let _ = ShowWindow(hwnd, SW_RESTORE);
+                    }
+                    let _ = SetForegroundWindow(hwnd);
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }))
+    }
+}
+
+fn free_window_slot() -> Result<Option<std::os::windows::io::OwnedHandle>> {
+    let (guard, exists) = open_window_slot()?;
+    Ok((!exists).then_some(guard))
+}
+
+fn process_exits(pid: u32, limit: Duration) -> Result<bool> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+    unsafe {
+        let process = match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(process) => OwnedHandle::from_raw_handle(process.0),
+            Err(error) if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(true),
+            Err(error) => {
+                return Err(error).context("Cannot check whether the previous launcher closed");
+            }
+        };
+        match WaitForSingleObject(HANDLE(process.as_raw_handle()), limit.as_millis() as u32) {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(windows::core::Error::from_thread())
+                .context("Cannot wait for the previous launcher"),
+        }
+    }
+}
+
+const RESTART_EXIT_LIMIT: Duration = Duration::from_secs(60);
+const RESTART_CLAIM_LIMIT: Duration = Duration::from_secs(10);
+
 pub fn run(root: &Path) -> Result<()> {
+    // An intentional restart can outrun the old window's teardown.
+    let previous = std::env::var("LMB_GUI_RESTART_PID")
+        .ok()
+        .and_then(|pid| pid.parse::<u32>().ok())
+        .filter(|pid| *pid != std::process::id());
+    let _instance = match previous {
+        Some(pid) => crate::take_over_window(
+            RESTART_EXIT_LIMIT,
+            RESTART_CLAIM_LIMIT,
+            |limit| process_exits(pid, limit),
+            free_window_slot,
+        )?,
+        None => {
+            let Some(instance) = claim_window()? else {
+                return Ok(());
+            };
+            instance
+        }
+    };
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
     }
@@ -1260,6 +1484,21 @@ mod tests {
         s.Gamepad.sThumbLX = 20000;
         s.Gamepad.sThumbLY = 3000;
         assert_eq!(buttons(&s), 8);
+    }
+    #[test]
+    fn copied_text_round_trips() -> Result<()> {
+        let surface = Surface::new(true)?;
+        let text = "Setup failed · line one\r\nline two";
+        copy_text(surface.hwnd, text)?;
+        unsafe {
+            OpenClipboard(Some(surface.hwnd))?;
+            let data = GetClipboardData(CF_UNICODETEXT.0.into())?;
+            let copied = windows::core::PCWSTR(GlobalLock(HGLOBAL(data.0)).cast()).to_string()?;
+            let _ = GlobalUnlock(HGLOBAL(data.0));
+            CloseClipboard()?;
+            assert_eq!(copied, text);
+        }
+        Ok(())
     }
     #[test]
     fn wndproc_and_recovery() -> Result<()> {

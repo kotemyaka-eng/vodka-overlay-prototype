@@ -6,25 +6,18 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Collections.Generic;
 internal sealed partial class Patch {
- internal const string LmbVersion="0.8.1";
- internal const string FullName="Vodka Patch 1.1.2.1 + LMB 0.8.1";
- static readonly string[] lmbNames={"larp-launcher.exe","bin/larp.exe","bin/larp-znver5.exe"};
+ internal const string LmbVersion="0.9.1";
+ internal const string FullName="Vodka Patch 1.1.3 + LMB 0.9.1";
+ static readonly string[] lmbNames={"larp-launcher.exe","tools/larp_runtime.dll","tools/larp_runtime_znver5.dll"};
  static readonly string[] originals={
- "1EC50381AFCFE71178A49CF4D50EA440FB8C2D2CC5729ED33F763C30F5AFD866",
- "B5C223483973CADF346830588501BDA7D236E008AA8FBC70B55DB7EA39EFDA3D",
- "CDE07A26FA27976267251D26699509898ADB6DCDCD6EA228AFF314637F8909B7"};
+ "22DA406D3A7934779545CA958ECBD1629ED62E6A6FE1B2EC9BC4BD47D9199B88",
+ "329160E345C2B8D025B65918F0E7FD07BE59E6E6BE2550B690F10D418CC59810",
+ "2AD6667C73839CA418AA9FF3979EDA1CB4AA4898279F741F925787A9824C5C7F"};
+ const string ReleaseHash="5759F757B7F5FE8589598DC769A36FEA853330F0D6E73D792C13C726D294F4B4";
+ const string HalHash="66B97A85D0C9A94BA7425BC1725D70452F388AB5F7B114B9E2599E7C243782BB";
  static readonly string[] expected=BuildHashes.Lmb;
- static readonly string[] Previous112={"FB42B594CAC9F34D191C314B8305E7232D0665D463C12F454D57CADDA9422765","AFD2AA5676D70F705505124E5DBD7B6B13547B973A25F0B21ED75C5039000920","821EBB3B2DDD1572653D9B3D56B931BF6CA4C7860CEC3AC13AD44AFFE3159134"};
- static readonly string[] Previous26={"18606D58C28DBA9E4779222D6A33839AE7276C96DB098CF58567FAD2045B2FC9","58E7B31173097D06A99B21AF811989C22BAF7865F401681A067A48DEAC0F3D9D","05AE531EFDA7B661C23435187D6FC071A9EA4065CED326731DCB95B75D4274A1"};
- static readonly string[] Previous25={"6E4ECF5163497183E61452B694EA0362B024F21DC08EEFB5B7B9E30C8EE2CB78","F610B5D99ABEE035543444D5C5C7AA1C86A7176FA54969115B93526905CB16F0","3766858CE7D141D335CB7A5317641B3805CA2EE319CB563AFFDA006E23497AC5"};
- static readonly string[] Previous24={"246673C1FD464C98CF5E26E1FA2EB8C661E9AA5DA53B903C3FD6CE949B12EB5C","B2658CA74175BC09F77A81947A18FE9D250A552E2C81C59C3682B69FEB20B92F","ED4CCFF2BBA2C8A5F4E0DCFDA9CDCCD301D5D290694167482907B17620043FDE"};
- // Both local and public builds of 0.9.2.3 use the same pair of runners.
- static readonly string[] Previous23={"28F6D204508D6D73D2A12C48B1CF82FED6648491E0C6F07F7442E26DCD94C95F","BC8811E9BF7821BC73660701F4CC0ED805457157891FAEEB2F7F4A2219BA5F20","B43B47BD50339614EF190B94431A6D5B634D96D8D8B7E1A0981545AF8977F9BE"};
- const string Public23="41FC5B6BAD968C99603A9FE62BD88C74F0FB30440540CF4E16DA486BF2A6E0F1";
- static readonly string[] Previous22={"BD42BC2CCBFBAF6CACF641B610FAAB004BD4B7C8C0E0D912776321C957064B41","88E8BCEE2C01D43958A9ED8A90A64E9C0486BC5E9929D14F94DF70648BF6943D","46E7E96413AFA6BD3FB0827C823D6D5A4F641FB960A23848D0CD1E271B7CB62A"};
- const string PreviousLauncher="0F73EFDD8B6FA021994EE92E184BEC78F9E119EB13D60BC7BF99CD609E82AC70";
  static bool CompatibleFile(int index,string digest){
-   return digest==originals[index]||digest==expected[index]||digest==Previous112[index]||digest==Previous26[index]||digest==Previous25[index]||digest==Previous24[index]||digest==Previous23[index]||(index==0&&digest==Public23)||digest==Previous22[index]||(index==0&&digest==PreviousLauncher);
+   return digest==originals[index]||digest==expected[index];
  }
  internal static string FindLmb(){
    var list=new List<string>();
@@ -39,13 +32,14 @@ internal sealed partial class Patch {
  internal static bool FoundLmb(string root){return !String.IsNullOrWhiteSpace(root)&&lmbNames.All(k=>File.Exists(From(root,k)));}
  internal static bool FitsLmb(string root){
    try{
-    if(!FoundLmb(root)||Hash(From(root,"bin/version.json"))!="4D7FFC1F930FB20C7A5B43EF2C8C3F3D70F5E8553400D09C58D95A4F0BD6F254"||File.Exists(From(root,"launcher-manifest.json")))return false;
+    if(!FoundLmb(root)||Hash(From(root,"release-manifest.json"))!=ReleaseHash||
+       Hash(From(root,"tools/larp_hal.dll"))!=HalHash)return false;
     for(int i=0;i<3;i++){string digest=Hash(From(root,lmbNames[i]));if(!CompatibleFile(i,digest))return false;}
     return true;
    }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
  }
  static void LmbClosed(string root){
-   foreach(var n in lmbNames)foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n))){
+   foreach(var n in new[]{"larp-launcher.exe","larp.exe","bin/larp.exe","tools/larp-convert.exe","tools/larp-baker.exe","tools/larp-shader-baker.exe"})foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n))){
      using(p){
       if(p.HasExited)continue;
       try{if(!String.Equals(p.MainModule.FileName,From(root,n),StringComparison.OrdinalIgnoreCase))continue;}catch(System.ComponentModel.Win32Exception){}
@@ -55,7 +49,7 @@ internal sealed partial class Patch {
  }
  static string Arg(string path){return "\""+Path.GetFullPath(path).TrimEnd('\\')+"\"";}
  static void StageLmb(string root,Transaction tx,string job,string source,string cfg){
-    if(!FitsLmb(root))throw new IOException("Нужна стандартная сборка LMB 0.8.1 или эта версия патча.");
+    if(!FitsLmb(root))throw new IOException("Нужна стандартная сборка LMB 0.9.1 или эта версия патча.");
     LmbClosed(root);
     var key=From(root,"vp-import-v1.done");
     string old=Hash(From(root,"lmb.toml"));
@@ -101,7 +95,7 @@ internal sealed partial class Patch {
     Directory.CreateDirectory(job);
     try{
        var t=new Transaction();StageLmb(path,t,job,source,config);
-       return t.Commit()?"Патч LMB установлен. Открой LMB Launcher. Отчёт о переносе — vp-import.txt.":"Патч LMB уже установлен. Настройки сохранены.";
+       return t.Commit()?"Патч LMB установлен. Открой LMB Launcher и пройди Native Setup → Prepare to Play.":"Патч LMB уже установлен. Настройки сохранены.";
     }finally{
        if(Path.GetDirectoryName(Path.GetFullPath(job))==Path.GetFullPath(working).TrimEnd('\\')&&(File.GetAttributes(job)&FileAttributes.ReparsePoint)==0){
           try{Directory.Delete(job,true);}catch(IOException){}catch(UnauthorizedAccessException){}

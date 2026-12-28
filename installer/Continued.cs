@@ -7,15 +7,15 @@ using System.Reflection;
 using System.Collections.Generic;
 
 internal sealed partial class Patch {
- internal const string CVersion="1.1.2";
+ internal const string CVersion="1.1.3";
  static string CData {get{return Path.Combine(Local,"VodkaPC-Continued");}}
  static readonly string CConfig=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka.continued","launcher-config.json");
  static readonly string[] cn={"vodka-continued-launcher.exe","vodka-continued.exe","VodkaMenu.exe"};
- static readonly string[] origC={"DA7C46D93C485E8F0F4080C439426A383100EB3B8CF6E2E9313FE8BCAB9EAD7E","1CEA9E15CF47E930297E5386FAB7E66AAC7677A175269CD1683990597D12654F","-"};
- const string PreviousCLauncher="E86CA00574E847AF7D56042247CBC3AE29F2A4EB66A2289C6C4AC5DB2A05986C";
+ static readonly string[] origC={"CBC2767A832FAAEC8C48210CB96DC839481EDCCBA5D8E3E77ED2E3BAAC88AF03","AC3D36B67A41988170AFA00452B36C09BADC64D01A2BB0816CD497492B492C01","-"};
+ const string Menu112="BEE421640FB107E246A238E5F4DE7CC0921F621DFE116C6D474DA322B89CDB5D";
  const string PreviousMenu="08433AF1EC734334F650CF0A0465691AF627455219D4A10EB2A709DF87397EC0";
  static bool KnownC(int n,string digest){
-   return (n==0&&digest==PreviousCLauncher) || digest==origC[n] || digest==CHashes.Files[n] || (n==2&&digest==PreviousMenu);
+   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&(digest==PreviousMenu||digest==Menu112));
  }
  static string ConfigRoot(string cfg){
     try{
@@ -152,7 +152,7 @@ internal sealed partial class Patch {
        if(lmb!=null)StageLmb(lmb,tx,job,Profile,StandardConfig);
        CClosed(root);
        if(lmb!=null)LmbClosed(lmb);
-       return (tx.Commit()?"Установлено. ":"Уже установлено. ")+(lmb==null?"Vodka Continued. ":"Vodka Continued и LMB. ")+CModel(root);
+       return (tx.Commit()?"Установлено. ":"Уже установлено. ")+(lmb==null?"Vodka Continued. ":"Continued и LMB. В LMB запусти Native Setup. ")+CModel(root);
     }finally{
        if(Path.GetDirectoryName(job)==Path.GetTempPath().TrimEnd('\\')&&(File.GetAttributes(job)&FileAttributes.ReparsePoint)==0)
          try{Directory.Delete(job,true);}catch(IOException){}catch(UnauthorizedAccessException){}

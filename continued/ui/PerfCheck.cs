@@ -35,6 +35,7 @@ class PerfCheck {
         Render(p,"graph81");
         Check(Advisor.Read("gpu/97/res",false).Title=="Видеокарта");
         Check(Advisor.Read("cpu/68/1",true).Title=="CPU");
+        Check(Advisor.Read("commit/2",false).Tip.Contains("Система")&&Advisor.Read("commit/2",true).Tip.Contains("commit"));
         Check(Advisor.Read("cpu/68/1",true).Tip.Contains("traffic")&&Advisor.Read("cpu/68/0/1",false).Tip.Contains("трафика"));
         Check(Advisor.Read("measure",false).Title=="Идёт замер");
         Check(Advisor.Read("vram/15.3/15.5/nr",false).Tip.Contains("DLSS 5"));
