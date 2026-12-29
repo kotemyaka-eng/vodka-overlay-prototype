@@ -36,7 +36,7 @@ function renderDlssRuntimeCallouts(): string {
     { enabled: selectedRuntimes().recommended.some(pkg => pkg.id === 'dlss-latewarp'),
       id: 'dlss-latewarp', label: t('Reflex 2 Frame Warp') },
     { enabled: wantsXess, id: 'xess', label: 'Intel XeSS 3.0.2' },
-    { enabled: dlssAvailable && settingValue('ray_reconstruction') === 'on', id: 'dlss-rr', label: t('DLSS Ray Reconstruction') },
+    { enabled: dlssAvailable && (settingValue('ray_reconstruction') === 'on' || state.config.launch.pathTracing), id: 'dlss-rr', label: t('DLSS Ray Reconstruction') },
     // The frame generator row already offers a single install for its entire stack.
     { enabled: dlssAvailable && state.config.launch.dlssInt8 !== 'off' && selectedFrameGenProvider() !== 'int8',
       id: 'dlss-int8', label: t('DLSS INT8 Accelerator') },
@@ -88,7 +88,7 @@ export function presetControls(compact: boolean) {
     data-action="graphics-preset" data-profile="custom" aria-checked="${!current && !pending}" tabindex="-1"
     ${restore ? `title="${tx('Restore custom settings')}"` : 'disabled'}><span>${tx('Custom')}</span></button>`
   const group = `<div class="${compact ? 'segmented' : 'looks'}" role="radiogroup" aria-label="${tx('Quality preset')}">${buttons}${custom}</div>`
-  const undo = history?.undo && !history.undo.launch.console
+  const undo = history?.undo && (!history.undo.launch.console || current?.id === 'portwatch')
     ? `<button type="button" class="link-btn" id="undo-preset" data-action="undo-preset"${pending ? ' disabled' : ''}>${tx('Undo')}</button>` : ''
   return { current, group, undo }
 }

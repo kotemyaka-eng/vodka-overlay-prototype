@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
-    $version="1.1.3"
+    $version="1.1.4"
     $null=New-Item -ItemType Directory -Force -Path payload
     $fx='C:\Windows\Microsoft.NET\Framework64\v4.0.30319'
     $resources=Join-Path $PSScriptRoot 'fonts.resources'

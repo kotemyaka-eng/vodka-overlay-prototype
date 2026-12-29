@@ -90,7 +90,7 @@ internal sealed class ProgressWindow:Form {
             var box=rows[i]=new Panel{Bounds=new Rectangle(24,120+i*80,502,70)};
             Controls.Add(box);
             var check=checks[i]=new InstallChoice{Bounds=new Rectangle(14,9,355,25),Text="  "+TargetName(i),
-                Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=fg,Cursor=Cursors.Hand,Checked=Ready(i)};
+                Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=fg,Cursor=Cursors.Hand,Checked=Ready(i)&&!(i==1&&checks[0].Checked&&Patch.CurrentLmb(dirs[i]))};
             box.Controls.Add(check);
             path[i]=Caption(box,"",44,35,342,24,new Font("Consolas",9),muted);
             browse[i]=ActionButton(box,"Папка…",394,17,94);
@@ -99,7 +99,7 @@ internal sealed class ProgressWindow:Form {
             box.Paint+=(s,e)=>{using(var pen=new Pen(check.Checked?Color.FromArgb(150,90,35):Color.FromArgb(66,66,69)))
                 e.Graphics.DrawRectangle(pen,0,0,box.Width-1,box.Height-1);};
         }
-        message=Caption(this,"Закрой игру и лаунчеры. Для LMB после установки пройди Native Setup. Готовые пакеты текстур и сохранения останутся на месте.",24,278,500,89,Font,muted);
+        message=Caption(this,"Закрой игру и выбранные лаунчеры. В Continued наши F9/F10 доступны в Legacy. Если LMB уже обновлён, повторная установка не нужна.",24,278,500,89,Font,muted);
         count=Caption(this,"",24,380,215,36,Font,muted);
         close=ActionButton(this,"Закрыть",262,380,115);
         apply=ActionButton(this,"Установить",389,380,136,true);

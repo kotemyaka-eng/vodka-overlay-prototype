@@ -79,7 +79,7 @@
 .verdict h1 { font-size:16px }
 #graphics-top .looks { gap:8px; margin-bottom:16px; padding:0 6px }
 #graphics-top .looks .look {
-  display:flex; align-items:center; justify-content:center; flex:1 1 14%; padding:6px 12px; min-height:52px;
+  display:flex; align-items:center; justify-content:center; flex:1 1 max-content; padding:6px 12px; min-height:52px;
   min-width:max-content; transform:skew(-11deg); border-radius:6px; text-align:center;
 }
 #graphics-top .look span { font:var(--heavy); white-space:nowrap; letter-spacing:normal }
@@ -141,12 +141,13 @@
   .inspector .fit-meter, .inspector #row-info { padding:12px }
 }
 @media (max-width:920px) {
+  .top.icon-links .nav .nv { font-size:12px; padding-inline:4px }
   .page .tab { font-size:13px }
   .page .tab-track { gap:12px }
   .tabs .search-wrap { width:154px }
   .tabs .search-wrap .input:placeholder-shown { font-size:13px; padding-inline-end:6px }
   .tabs .pf { max-width:146px; font-size:13px }
-  #graphics-top .look span { font-size:13px }
+  #graphics-top .look span { font-size:12px }
   #graphics-top .looks .look { padding:4px }
   .continued-hero img { max-width:56%; object-fit:cover; object-position:top }
   .continued-hero p { max-width:55% }

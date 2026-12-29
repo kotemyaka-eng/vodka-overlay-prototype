@@ -7,15 +7,18 @@ using System.Reflection;
 using System.Collections.Generic;
 
 internal sealed partial class Patch {
- internal const string CVersion="1.1.3";
+ internal const string CVersion="1.1.4";
  static string CData {get{return Path.Combine(Local,"VodkaPC-Continued");}}
  static readonly string CConfig=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka.continued","launcher-config.json");
- static readonly string[] cn={"vodka-continued-launcher.exe","vodka-continued.exe","VodkaMenu.exe"};
- static readonly string[] origC={"CBC2767A832FAAEC8C48210CB96DC839481EDCCBA5D8E3E77ED2E3BAAC88AF03","AC3D36B67A41988170AFA00452B36C09BADC64D01A2BB0816CD497492B492C01","-"};
+ static readonly string[] cn={"vodka-continued-launcher.exe","vodka-continued.exe","VodkaMenu.exe","native/hustler_game.dll"};
+ static readonly string[] origC={"CF2BE710F0BD36C6B4C6B97C86D521901F72528F05A5136A32F3CB90543B7C1A","59FA0BFB3F60358A9092093CFF8F998DE7A8219FA8295036833A3883DD54CBBD","-","A10E36F01B9F8D08CC9FB18993264F961D0D6E384878B48398758A2678D1C408"};
+ static readonly string[] nativeFiles={"native/vodka-native.exe","native/hustler.exe","native/shadermaker.exe","native/packtool.exe"};
+ static readonly string[] nativeHashes={"1EE8A6D973E85E7824FD0F7C061A4F3F074D5F36252818617B12D376B820EDC4","E4C437B206F440BC3A16E929A1DC554DDB4A892CAB4026D0F08FBB414CB3E93D","4E4B7A5BADFBCB9F778AEB62D6596D0E4DBC11AF945EFFC81C087C221BF55E51","4DE1B75010ED0EDAA5D1029A9ADD9EFFE11B9D875357F59D010069CAEAF92599"};
+ const string Menu113="5538A9CF92DA46FB22A73180B10B9CCFB4D34894678068F37A3FF50753D6593C";
  const string Menu112="BEE421640FB107E246A238E5F4DE7CC0921F621DFE116C6D474DA322B89CDB5D";
  const string PreviousMenu="08433AF1EC734334F650CF0A0465691AF627455219D4A10EB2A709DF87397EC0";
  static bool KnownC(int n,string digest){
-   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&(digest==PreviousMenu||digest==Menu112));
+   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&(digest==PreviousMenu||digest==Menu112||digest==Menu113));
  }
  static string ConfigRoot(string cfg){
     try{
@@ -30,6 +33,10 @@ internal sealed partial class Patch {
  internal static bool FitsC(string dir){
     try{
        if(!FoundC(dir))return false;
+       for(int n=0;n<nativeFiles.Length;n++){
+          string helper=From(dir,nativeFiles[n]);Plain(helper);
+          if(Hash(helper)!=nativeHashes[n])return false;
+       }
        for(int n=0;n<cn.Length;n++){
           string f=From(dir,cn[n]);Plain(f);
           var digest=Hash(f);
@@ -50,7 +57,7 @@ internal sealed partial class Patch {
     return paths.FirstOrDefault(FitsC)??paths.FirstOrDefault(FoundC)??"";
  }
  static void CClosed(string root){
-    foreach(var n in cn)foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n)))using(p){
+    foreach(var n in cn.Take(3).Concat(nativeFiles))foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n)))using(p){
        if(p.HasExited)continue;
        try{if(!String.Equals(p.MainModule.FileName,From(root,n),StringComparison.OrdinalIgnoreCase))continue;}
        catch(System.ComponentModel.Win32Exception){}
@@ -70,6 +77,7 @@ internal sealed partial class Patch {
     using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
        for(int n=0;n<cn.Length;n++){
           var f=From(stage,cn[n]);
+          Directory.CreateDirectory(Path.GetDirectoryName(f));
           zip.GetEntry(cn[n]).ExtractToFile(f);
           if(Hash(f)!=CHashes.Files[n])throw new IOException("Повреждён пакет Continued.");
           var dest=From(root,cn[n]);var was=Hash(dest);
@@ -78,11 +86,11 @@ internal sealed partial class Patch {
        }
        var license=From(stage,"vp-continued-licenses.txt");
        zip.GetEntry("vp-continued-licenses.txt").ExtractToFile(license);
-       if(Hash(license)!=CHashes.Files[4])throw new IOException("Повреждены лицензии Continued.");
+       if(Hash(license)!=CHashes.Files[5])throw new IOException("Повреждены лицензии Continued.");
        tx.Add(From(root,"vp-continued-licenses.txt"),license);
        var keys=From(stage,"profile.ini");
        zip.GetEntry("profile.ini").ExtractToFile(keys);
-       if(Hash(keys)!=CHashes.Files[3])throw new IOException("Повреждена раскладка Continued.");
+       if(Hash(keys)!=CHashes.Files[4])throw new IOException("Повреждена раскладка Continued.");
     }
     var marker=From(data,"sync-v1.enabled");
     bool fresh=!File.Exists(marker);
@@ -150,6 +158,7 @@ internal sealed partial class Patch {
        var tx=new Transaction();
        StageC(root,tx,job,Profile,StandardConfig,CData,CConfig);
        if(lmb!=null)StageLmb(lmb,tx,job,Profile,StandardConfig);
+       if(!FitsC(root))throw new IOException("Состав Continued изменился. Повтори установку.");
        CClosed(root);
        if(lmb!=null)LmbClosed(lmb);
        return (tx.Commit()?"Установлено. ":"Уже установлено. ")+(lmb==null?"Vodka Continued. ":"Continued и LMB. В LMB запусти Native Setup. ")+CModel(root);

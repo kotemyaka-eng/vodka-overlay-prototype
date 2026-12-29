@@ -28,7 +28,7 @@ pub fn pc_menu_open(open: bool) {
 }
 
 pub use perf::settings_stats;
-pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_settings};
+pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_path_tracing, show_settings};
 pub(crate) use copy::{record, DesktopSurface, desktop_surface};
 pub(crate) use places::{hide_alert, hide_corner, hide_top, menu_shown, show_notice, show_perf, show_progress, shown, top_shown};
 
@@ -44,6 +44,11 @@ pub fn set_version(version: &str) {
 
 pub fn version() -> &'static str {
     VERSION.get().map_or("", String::as_str)
+}
+
+/// How busy the card was over the last second, in percent.
+pub(crate) fn card_busy() -> Option<f32> {
+    perf::gpu_busy()
 }
 
 static PANEL_PERCENT: AtomicU32 = AtomicU32::new(100);

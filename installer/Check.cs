@@ -80,7 +80,9 @@ internal sealed partial class Patch{
        var savedTheme=From(update,"vp-theme.txt");
        File.WriteAllText(savedTheme,"accent=#5ADBB2\n",utf8);
        LmbOnly(update,source,config,test);
-       Test(before[1]!=expected[1]&&before[2]!=expected[2],"both staged LMB runtimes updated");
+       Test(before.SequenceEqual(originals)||before.SequenceEqual(expected.Take(3)),"recognized stock or patched LMB");
+       if(before.SequenceEqual(expected.Take(3)))
+          Test(CurrentLmb(update)&&lmbNames.Select((n,j)=>Hash(From(update,n))==before[j]).All(k=>k),"unchanged LMB 0.9.1 payload");
        Test(Hash(modelFile)==oldModel,"local DLSS 5 model preserved");
        Test(Hash(saveSentinel)==oldSave&&Hash(achState)==oldAch,"save and achievements sentinel unchanged");
        Test(File.ReadAllText(savedTheme)=="accent=#5ADBB2\n","custom theme retained");
@@ -109,19 +111,22 @@ internal sealed partial class Patch{
      var dualjob=From(test,"dual");
      var pair=new Transaction();
      var fresh=From(test,"pair-continued");
-     foreach(var f in cn)if(File.Exists(From(args[4],f)))Copy(From(args[4],f),From(fresh,f));
+     foreach(var f in cn.Concat(nativeFiles))if(File.Exists(From(args[4],f)))Copy(From(args[4],f),From(fresh,f));
      var duo=From(test,"pair-lmb");
      foreach(var f in lmbNames.Concat(new[]{"release-manifest.json","tools/larp_hal.dll","lmb.toml","vp-import-v1.done"}))Copy(From(origin,f),From(duo,f));
      var keep=Hash(From(fresh,cn[0]));
      var lmbKeep=Hash(From(duo,lmbNames[0]));
      var current=From(test,"isolated/launcher-config.json");
      StageC(fresh,pair,dualjob,source,config,From(test,"new-vpc"),current);
+     var heldNotice=From(duo,"vp-licenses.txt");
+     Write(heldNotice,"prior licences");
      StageLmb(duo,pair,dualjob,source,config);
      failed=false;
-     using(var held=new FileStream(From(duo,lmbNames[0]),FileMode.Open,FileAccess.Read,FileShare.Read)){
+     using(var held=new FileStream(heldNotice,FileMode.Open,FileAccess.Read,FileShare.Read)){
        try{pair.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
      }
      Test(failed&&Hash(From(fresh,cn[0]))==keep&&Hash(From(duo,lmbNames[0]))==lmbKeep,"dual rollback on LMB lock");
+     Test(Hash(From(fresh,cn[3]))==origC[3]&&Read(heldNotice)=="prior licences","native DLL rolled back across both installations");
      Test(pair.Commit()&&FitsLmb(duo)&&FitsC(fresh),"both targets in one transaction");
      Test(Hash(From(duo,"lmb.toml"))==originalHash,"dual install does not rewrite user settings");
      Test(File.Exists(From(fresh,"vp-continued-licenses.txt")),"Continued notices installed");

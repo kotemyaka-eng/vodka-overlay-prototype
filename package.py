@@ -17,19 +17,20 @@ schemas = {
 'vodka-continued-launcher.exe':c/'launcher/src-tauri/target/release/larp-launcher.exe',
 'vodka-continued.exe':c/'target/release/vodka.exe',
 'VodkaMenu.exe':ui/'payload/VodkaMenu.exe',
+'native/hustler_game.dll':Path(os.environ.get('VP_NATIVE_GAME',c/'native/target/x86_64-pc-windows-msvc/release/hustler_game.dll')),
 'profile.ini':c/'profile.ini'
 }}
-notices="""Vodka Patch 1.1.3 · unofficial community build, modified launcher and overlay
-https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v1.1.3
-This update only stages LMB DLLs in tools. Run the stock LMB Native Setup before playing.
+notices="""Vodka Patch 1.1.4 · unofficial community build, modified launcher and overlay
+https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v1.1.4
+Continued integrates shared settings for its hosted Native mode. Native has its own F9/F10 panels. See native/NOTICE.md and native/THIRD-PARTY-LICENSES.txt. LMB remains at 0.9.1.
 GPL-3.0 source and build instructions in the source archive on the release page.
-Vodka Continued 1.1.3 · https://git.gtahub.st/ClemEsBot1/vodka-continued
+Vodka Continued 1.1.4 · https://git.gtahub.st/ClemEsBot1/vodka-continued
 Larp More Better 0.9.1 · https://github.com/larp-more-better/larp-more-better
 Localization adapted from suckbus/LarpMoreBetter-zh-CN v0.8.1-zh.2 (GPL v3)
 https://github.com/suckbus/LarpMoreBetter-zh-CN
 No game files, personal presets, drivers or NVIDIA models are included.
 """
-licenses=[c/'LICENSE',ui/'fonts/manrope-LICENSE.txt',ui/'fonts/inter-LICENSE.txt',here/'LICENSE-Lucide',c/'launcher/src/fonts/archivo-LICENSE.txt',c/'launcher/src/fonts/OFL.txt']
+licenses=[c/'LICENSE',c/'native/LICENSE',ui/'fonts/manrope-LICENSE.txt',ui/'fonts/inter-LICENSE.txt',here/'LICENSE-Lucide',c/'launcher/src/fonts/archivo-LICENSE.txt',c/'launcher/src/fonts/OFL.txt']
 for p in licenses:notices+='\n'+p.read_text(encoding='utf-8')
 def validate(n,buf):
     name=os.environ.get('USERPROFILE','')
@@ -40,9 +41,18 @@ def validate(n,buf):
     if n.endswith(('.dll','.exe')):
         assert buf[:2]==b'MZ' and len(buf)>350_000,n
         if n.startswith('vodka-continued-') or n=='vodka-continued.exe':
-            assert os.environ.get('VODKA_BUILD_ID','b2676aa62d76-20261228104500').encode() in buf,n
+            assert os.environ.get('VODKA_BUILD_ID','0209b943fd2b-20261229221400').encode() in buf,n
 for key,files in schemas.items():
     is_lmb=key=='lmb'
+    if is_lmb and os.environ.get('VP_REUSE_LMB')=='1':
+        old=inst/'lmb.zip'
+        assert hashlib.sha256(old.read_bytes()).hexdigest().upper()=='BA4912E9F63B917CCD5E6ED3115943AB8A1D8217AB3021455AC63D67DF92A46A'
+        with ZipFile(old) as z:
+            assert z.testzip() is None and set(z.namelist())==set(files)|{'vp-licenses.txt'}
+            hashes=[hashlib.sha256(z.read(name)).hexdigest().upper() for name in files]
+            assert hashes==re.findall('[A-F0-9]{64}',(inst/'BuildHashes.cs').read_text('utf8'))
+        print('Verified unchanged LMB 0.9.1 package')
+        continue
     hashes=[]
     with ZipFile(inst/(key+'.zip'),'w',ZIP_DEFLATED,compresslevel=6) as z:
         for name,path in files.items():
@@ -62,5 +72,5 @@ for key,files in schemas.items():
     (inst/(klass+'.cs')).write_text('internal static class '+klass+' {internal static readonly string[] '+prop+'={"'+'","'.join(hashes)+'"};}\n',encoding='utf-8')
     with ZipFile(inst/(key+'.zip')) as z:
         assert set(z.namelist())==set(files)|{'vp-licenses.txt' if is_lmb else 'vp-continued-licenses.txt'}
-        assert len(z.namelist())==5 and z.testzip() is None
+        assert len(z.namelist())==(5 if is_lmb else 6) and z.testzip() is None
         assert not any(n.lower().endswith(('.ini.bak','.vpc','.old','launcher-config.json','settings.ini','lmb.toml')) for n in z.namelist())

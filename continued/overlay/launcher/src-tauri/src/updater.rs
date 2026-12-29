@@ -1,3 +1,6 @@
+// VODKA Continued, 2026-12-29. Use the release installer's rollback for Native-only repair.
+// VODKA Continued, 2026-12-28. Share the Native program check between both desktop launch paths.
+// VODKA Continued, 2026-12-28. Adapt Sinkleberg's launcher and tool fixes from #442 (10467411).
 use std::{
     cmp::Ordering,
     collections::BTreeSet,
@@ -8,7 +11,11 @@ use std::{
 };
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use reqwest::{Url, blocking::Client, redirect::Policy};
+use reqwest::{
+    Url,
+    blocking::{Client, Response},
+    redirect::Policy,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
@@ -16,10 +23,11 @@ use tempfile::NamedTempFile;
 use zip::ZipArchive;
 
 use crate::config::Config;
+use crate::transfer::download_error;
 
 mod history;
 mod install;
-pub use history::previous_releases;
+pub use history::{check_for_channel, previous_releases_for_channel};
 
 /// Read the release stamp without executing the configured runtime.
 pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
@@ -38,6 +46,7 @@ pub(crate) fn installed_build_id(path: &Path) -> Option<String> {
 }
 
 const RELEASE_HOST: &str = "git.gtahub.st";
+const REFUSED_REDIRECT: &str = "Refusing unexpected or excessive release redirect";
 // This fork's own releases. The original's would replace its fixes.
 const RELEASE_API: &str = "https://git.gtahub.st/api/v1/repos/ClemEsBot1/vodka-continued/releases";
 const RELEASE_PAGE: &str = "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases";
@@ -60,10 +69,63 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const MAX_RELEASE_ZIP: u64 = 256 * 1024 * 1024;
 const MAX_RELEASE_MEMBER: u64 = 128 * 1024 * 1024;
+const CHANNEL_FILE: &str = "update-channel.json";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    fn for_version(version: &str) -> Self {
+        if version.contains('-') { Self::Beta } else { Self::Stable }
+    }
+}
+
+pub fn get_update_channel(base: &Path) -> UpdateChannel {
+    let path = base.join(CHANNEL_FILE);
+    let default = UpdateChannel::for_version(CURRENT_VERSION);
+    if !matches!(install::metadata(&path), Ok(Some(m)) if m.is_file() && m.len() <= 64) {
+        return default;
+    }
+    File::open(path)
+        .ok()
+        .and_then(|file| serde_json::from_reader(file.take(64)).ok())
+        .unwrap_or(default)
+}
+
+pub fn set_update_channel(base: &Path, channel: UpdateChannel) -> Result<UpdateChannel> {
+    let path = base.join(CHANNEL_FILE);
+    ensure!(install::metadata(&path)?.is_none_or(|m| m.is_file()), "Invalid update channel file");
+    crate::settings::atomic_write(&path, &serde_json::to_vec(&channel)?)?;
+    Ok(channel)
+}
+
+/// A check may return a different latest release by the time the user confirms.
+/// The dialog pins the displayed choice. Only the server supplies download URLs.
+#[derive(Deserialize)]
+pub struct UpdateApproval {
+    channel: UpdateChannel,
+    version: String,
+}
+
+impl UpdateApproval {
+    fn verify(&self, info: &UpdateInfo) -> Result<()> {
+        ensure!(
+            self.channel == info.channel && self.version == info.latest_version,
+            "The update changed. Check for updates again."
+        );
+        Ok(())
+    }
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
+    pub channel: UpdateChannel,
+    pub prerelease: bool,
     pub current_version: String,
     pub latest_version: String,
     pub update_available: bool,
@@ -257,7 +319,7 @@ fn mirror_attachment(url: &Url) -> Option<(&str, &str)> {
         .find_map(|files| url.as_str().strip_prefix(files))?;
     let (tag, rest) = path.split_once('/')?;
     let (id, name) = rest.split_once('/')?;
-    history::stable(tag)?;
+    history::release_tag(tag)?;
     (!id.is_empty()
         && id.bytes().all(|b| b.is_ascii_digit())
         && matches!(name, CHECKSUMS_NAME | ASSET_NAME))
@@ -284,7 +346,7 @@ fn http_client(timeout: Duration) -> Result<Client> {
             if allowed_redirect(attempt.previous(), attempt.url()) {
                 attempt.follow()
             } else {
-                attempt.error("Refusing unexpected or excessive release redirect")
+                attempt.error(REFUSED_REDIRECT)
             }
         }))
         .connect_timeout(Duration::from_secs(15))
@@ -317,10 +379,6 @@ fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut os = path.as_os_str().to_os_string();
     os.push(suffix);
     PathBuf::from(os)
-}
-
-pub fn check() -> Result<UpdateInfo> {
-    history::release(None)
 }
 
 fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, bytes: u64, total: Option<u64>) {
@@ -367,6 +425,29 @@ fn retry_interrupted_get_with<T, E: std::error::Error + 'static>(
     }
 }
 
+fn download_response(
+    sent: std::result::Result<Response, reqwest::Error>,
+    name: &str,
+) -> Result<Response> {
+    let response = sent
+        .and_then(Response::error_for_status)
+        .map_err(|error| {
+            if error.is_redirect() {
+                anyhow!("{REFUSED_REDIRECT}")
+            } else {
+                download_error(name, &error)
+            }
+        })?;
+    // error_for_status accepts redirects without a usable Location header.
+    let status = response.status();
+    ensure!(
+        status.is_success(),
+        "Could not download {name}. HTTP error {}.",
+        status.as_u16()
+    );
+    Ok(response)
+}
+
 fn download_verified_zip(
     app: &AppHandle,
     client: &Client,
@@ -406,14 +487,11 @@ fn download_verified(
         0,
         info.asset_size,
     );
-    let sums_resp = retry_interrupted_get(|| client.get(checksums_url).send())
-        .context("Downloading SHA256SUMS.txt")?;
-    ensure!(
-        sums_resp.status().is_success(),
-        "SHA256SUMS.txt download returned HTTP {}",
-        sums_resp.status()
-    );
-    let sums_text = history::response_text(sums_resp, 64 * 1024).context("Reading SHA256SUMS.txt")?;
+    let sums_resp = download_response(
+        retry_interrupted_get(|| client.get(checksums_url).send()),
+        CHECKSUMS_NAME,
+    )?;
+    let sums_text = history::response_text(sums_resp, 64 * 1024, CHECKSUMS_NAME)?;
     let expected_hash = parse_checksum(&sums_text, ASSET_NAME)
         .with_context(|| format!("SHA256SUMS.txt did not contain a SHA-256 entry for {ASSET_NAME}"))?;
 
@@ -423,13 +501,10 @@ fn download_verified(
         0,
         info.asset_size,
     );
-    let mut response = retry_interrupted_get(|| client.get(asset_url).send())
-        .context("Downloading vodka-continued-win64.zip")?;
-    ensure!(
-        response.status().is_success(),
-        "Update download returned HTTP {}",
-        response.status()
-    );
+    let mut response = download_response(
+        retry_interrupted_get(|| client.get(asset_url).send()),
+        ASSET_NAME,
+    )?;
     ensure!(
         allowed_response_url(response.url()),
         "Unexpected download host"
@@ -449,7 +524,7 @@ fn download_verified(
     loop {
         let n = response
             .read(&mut buffer)
-            .context("Reading update archive")?;
+            .map_err(|error| download_error(ASSET_NAME, &error))?;
         if n == 0 {
             break;
         }
@@ -811,14 +886,22 @@ impl UpdateTarget<'_> {
 }
 
 /// Resolve the selected tag again from GTA Hub before installing.
-pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, version: Option<&str>) -> Result<UpdateInfo> {
+pub fn install_and_restart(
+    app: &AppHandle,
+    base: &Path,
+    core_exe: &Path,
+    version: Option<&str>,
+    approval: UpdateApproval,
+) -> Result<UpdateInfo> {
+    let channel = get_update_channel(base);
     let info = match version {
-        Some(tag) => history::rollback(tag)?,
-        None => check()?,
+        Some(shown) => history::selected_release(shown, channel)?,
+        None => check_for_channel(channel)?,
     };
     if version.is_none() && !info.update_available {
         bail!("Vodka Continued v{} is already up to date", info.current_version);
     }
+    approval.verify(&info)?;
 
     let current_exe = std::env::current_exe().context("Locating current launcher executable")?;
     let target = UpdateTarget {
@@ -833,7 +916,7 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     let temp = download_verified_zip(app, &client, &info, &install_dir)?;
     let shaders = shader_inventory(temp.reopen()?)?;
     let archive = temp.reopen().context("Reopening downloaded update archive")?;
-    let package = install::unpack(archive, version)?;
+    let package = install::unpack(archive, Some(&info.latest_version))?;
     history::verify_release(&info.latest_version, package.launcher().context("Release is missing vodka-continued-launcher.exe")?)?;
     drop(temp);
 
@@ -862,46 +945,186 @@ pub fn install_and_restart(app: &AppHandle, base: &Path, core_exe: &Path, versio
     Ok(info)
 }
 
+pub(crate) fn native_binaries_present(folder: &Path) -> bool {
+    NATIVE_FILES.into_iter()
+        .filter(|name| name.ends_with(".exe") || name.ends_with(".dll"))
+        .all(|name| folder.join(name).metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
+}
+
+#[cfg(any(windows, test))]
+fn can_fetch_native_version(version: &str) -> bool {
+    history::release_tag(&history::tag_of(version)).is_some()
+}
+
+#[cfg(windows)]
+pub(crate) fn can_fetch_native() -> bool {
+    can_fetch_native_version(CURRENT_VERSION)
+}
+
 /// Fetches the native renderer of this very version. Launchers up to 1.1.1 did
 /// not know its folder and left it out of the update.
 #[cfg(windows)]
 pub(crate) fn fetch_native(root: &Path, tell: &dyn Fn(u64, Option<u64>)) -> Result<()> {
-    let info = history::release(Some(&history::tag_of(CURRENT_VERSION)))?;
+    let info = history::exact_release(
+        &history::tag_of(CURRENT_VERSION),
+        UpdateChannel::for_version(CURRENT_VERSION),
+    )?;
     let client = http_client(Duration::from_secs(300))?;
     let temp = download_verified(&client, &info, root, &|_, _, bytes, total| tell(bytes, total))?;
-    let files = native_files(temp.reopen().context("Reopening the downloaded release")?)?;
-    let staging = tempfile::tempdir_in(root)?;
-    for (name, bytes) in &files {
-        std::fs::write(staging.path().join(name), bytes).with_context(|| format!("Writing {name}"))?;
-    }
-    let folder = root.join("native");
+    let package = install::unpack_native(temp.reopen().context("Reopening the downloaded release")?)?;
     let _transaction = begin_file_transaction()?;
-    std::fs::create_dir_all(&folder).with_context(|| format!("Creating {}", folder.display()))?;
-    for (name, _) in &files {
-        std::fs::rename(staging.path().join(name), folder.join(name)).with_context(|| format!("Writing native/{name}"))?;
-    }
-    Ok(())
-}
-
-/// The native renderer's files out of a release, all of them or an error.
-#[cfg(windows)]
-fn native_files(archive: File) -> Result<Vec<(&'static str, Vec<u8>)>> {
-    let mut archive = ZipArchive::new(archive).context("Opening the downloaded release")?;
-    NATIVE_FILES
-        .into_iter()
-        .map(|name| {
-            let member = archive.by_name(&format!("native/{name}")).with_context(|| format!("The release has no native/{name}"))?;
-            ensure!((1..=MAX_RELEASE_MEMBER).contains(&member.size()), "native/{name} has an unexpected size");
-            let (size, mut bytes) = (member.size(), Vec::with_capacity(member.size() as usize));
-            member.take(size + 1).read_to_end(&mut bytes).with_context(|| format!("Extracting native/{name}"))?;
-            ensure!(bytes.len() as u64 == size, "native/{name} has an unexpected size");
-            Ok((name, bytes))
-        })
-        .collect()
+    // Not `apply`: that one also takes away what the release no longer has.
+    install::repair_native(root, &std::env::current_exe()?, &package.into_native())
 }
 
 #[cfg(test)]
 mod tests {
+    fn transfer_fixture(
+        scheme: &str,
+        handle: impl FnOnce(&mut std::net::TcpStream) + Send + 'static,
+    ) -> (String, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let url = format!(
+            "{scheme}://{}/download?private=fixture",
+            listener.local_addr().unwrap()
+        );
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            assert_ne!(stream.read(&mut [0; 8192]).unwrap(), 0);
+            handle(&mut stream);
+            // Let the client receive the response even if part of its request is still unread.
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+            let _ = std::io::copy(&mut stream, &mut std::io::sink());
+        });
+        (url, server)
+    }
+
+    #[test]
+    fn plaintext_block_page_during_tls_is_reported_without_its_url() {
+        let (url, server) = transfer_fixture("https", |stream| {
+            stream
+                .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 7\r\n\r\nBlocked")
+                .unwrap();
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let error = client.get(url).send().unwrap_err();
+        assert!(error.is_connect());
+        assert_eq!(
+            format!("{:#}", download_response(Err(error), CHECKSUMS_NAME).unwrap_err()),
+            "Could not download SHA256SUMS.txt. Check whether your network filter or antivirus is blocking the secure connection."
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn download_response_reports_status_codes_including_unfollowed_redirects() {
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap();
+        for (name, code) in [
+            ("release metadata", 302),
+            (CHECKSUMS_NAME, 403),
+            (ASSET_NAME, 503),
+        ] {
+            let (url, server) = transfer_fixture("http", move |stream| {
+                write!(
+                    stream,
+                    "HTTP/1.1 {code} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+            });
+            let error = download_response(client.get(url).send(), name).unwrap_err();
+            assert_eq!(
+                format!("{error:#}"),
+                format!("Could not download {name}. HTTP error {code}.")
+            );
+            server.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn blocking_body_read_timeout_has_a_localizable_reason() {
+        let (finished, wait) = std::sync::mpsc::channel();
+        let (url, server) = transfer_fixture("http", move |stream| {
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\n").unwrap();
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        });
+        let client = Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap();
+        let mut response = download_response(client.get(url).send(), ASSET_NAME).unwrap();
+        let error = response.read(&mut [0]).unwrap_err();
+        drop(response);
+        finished.send(()).unwrap();
+        server.join().unwrap();
+        assert_eq!(
+            format!("{:#}", download_error(ASSET_NAME, &error)),
+            format!("Could not download {ASSET_NAME}. Connection timed out.")
+        );
+    }
+
+    #[test]
+    fn channel_defaults_to_the_running_build_without_writing() {
+        use UpdateChannel::{Beta, Stable};
+        assert_eq!(UpdateChannel::for_version("1.1.3"), Stable);
+        assert_eq!(UpdateChannel::for_version("1.1.4-beta.3"), Beta);
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join(CHANNEL_FILE);
+        let default = UpdateChannel::for_version(CURRENT_VERSION);
+        assert_eq!(get_update_channel(temp.path()), default);
+        assert!(!path.exists());
+        for corrupt in ["", "{", "null", "\"Beta\"", "\"nightly\"", "\"stable\" false"] {
+            fs::write(&path, corrupt).unwrap();
+            assert_eq!(get_update_channel(temp.path()), default);
+            assert_eq!(fs::read_to_string(&path).unwrap(), corrupt);
+        }
+        fs::write(&path, format!("\"stable\"{}", " ".repeat(64))).unwrap();
+        assert_eq!(get_update_channel(temp.path()), default);
+        assert_eq!(set_update_channel(temp.path(), Stable).unwrap(), Stable);
+        assert_eq!(get_update_channel(temp.path()), Stable);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert_eq!(get_update_channel(temp.path()), default);
+        assert!(set_update_channel(temp.path(), Beta).is_err());
+        assert!(path.is_dir());
+    }
+
+    #[test]
+    fn channel_selection_round_trips_and_replaces_only_its_own_file() {
+        use UpdateChannel::{Beta, Stable};
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let config = base.join("launcher-config.json");
+        fs::write(&config, "untouched").unwrap();
+        for (channel, json) in [(Stable, "\"stable\""), (Beta, "\"beta\""), (Stable, "\"stable\"")] {
+            assert_eq!(set_update_channel(base, channel).unwrap(), channel);
+            assert_eq!(fs::read_to_string(base.join(CHANNEL_FILE)).unwrap(), json);
+            assert_eq!(get_update_channel(base), channel);
+            assert_eq!(fs::read_to_string(&config).unwrap(), "untouched");
+        }
+        assert!(set_update_channel(&config, Beta).is_err());
+        assert_eq!(fs::read_to_string(config).unwrap(), "untouched");
+    }
+
+    #[test]
+    fn native_repair_accepts_the_exact_running_release_including_betas() {
+        assert!(can_fetch_native_version("1.1.2"));
+        assert!(can_fetch_native_version("1.1.2-native.3"));
+        assert!(can_fetch_native_version("1.1.2-beta.3"));
+        for bad in ["0.9.9", "1.1.2-beta.03", "1.1.2-beta..3", "1.1.2+local", "native-renderer-test-1"] {
+            assert!(!can_fetch_native_version(bad), "{bad}");
+        }
+    }
+
     #[test]
     fn release_pages_are_limited_to_stable_continued_tags() {
         assert_eq!(
@@ -1588,23 +1811,106 @@ mod tests {
         assert!(root.join(format!("{stem}.dxil")).is_file());
     }
 
+    fn native_release(names: &[&str], empty: Option<&str>) -> File {
+        let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
+        for name in [
+            "vodka-continued.exe", "vodka-continued-launcher.exe", "native/data/save",
+            "shader-replace/0123456789abcdef.pixel.dxil",
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(b"updated").unwrap();
+        }
+        for &name in names {
+            zip.start_file(format!("native/{name}"), SimpleFileOptions::default()).unwrap();
+            if Some(name) != empty {
+                zip.write_all(name.as_bytes()).unwrap();
+            }
+        }
+        zip.finish().unwrap()
+    }
+
+    #[test]
+    fn ordinary_updates_require_the_full_native_folder_if_present() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let core = root.join("vodka-continued.exe");
+        let folder = root.join("native");
+        fs::create_dir_all(folder.join("data")).unwrap();
+        fs::write(folder.join("data/save"), b"player").unwrap();
+        fs::write(folder.join(NATIVE_FILES[0]), b"old").unwrap();
+        fs::write(&core, b"installed").unwrap();
+        for name in NATIVE_FILES {
+            let mut partial = NATIVE_FILES.to_vec();
+            partial.retain(|&file| file != name);
+            for archive in [native_release(&partial, None), native_release(&NATIVE_FILES, Some(name))] {
+                assert!(apply_archive(archive, root).is_err(), "{name}");
+                assert_eq!(fs::read(&core).unwrap(), b"installed");
+                assert_eq!(fs::read(folder.join(NATIVE_FILES[0])).unwrap(), b"old");
+            }
+        }
+        let mut duplicate = NATIVE_FILES.to_vec();
+        duplicate.push("./vodka-native.exe");
+        assert!(apply_archive(native_release(&duplicate, None), root).is_err());
+        assert_eq!(fs::read(&core).unwrap(), b"installed");
+        apply_archive(native_release(&[], None), root).unwrap();
+        assert_eq!(fs::read(&core).unwrap(), b"updated");
+        // A release without Native takes the renderer of another version away, and nothing of the player's.
+        assert!(!folder.join(NATIVE_FILES[0]).exists());
+        assert_eq!(fs::read(folder.join("data/save")).unwrap(), b"player");
+        apply_archive(native_release(&NATIVE_FILES, None), root).unwrap();
+        for name in NATIVE_FILES {
+            assert_eq!(fs::read(folder.join(name)).unwrap(), name.as_bytes());
+        }
+        assert_eq!(fs::read(folder.join("data/save")).unwrap(), b"player");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_repair_rolls_back_a_late_failure_and_can_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let folder = root.join("native");
+        let last = folder.join(NATIVE_FILES.last().unwrap());
+        fs::create_dir_all(&last).unwrap();
+        fs::create_dir(folder.join("data")).unwrap();
+        fs::write(folder.join("data/save"), b"player").unwrap();
+        fs::write(root.join("vodka-continued.exe"), b"installed").unwrap();
+        fs::write(folder.join(NATIVE_FILES[0]), b"old").unwrap();
+        let repair = || {
+            let package = install::unpack_native(native_release(&NATIVE_FILES, None)).unwrap();
+            install::apply(package, root, None, |_| unreachable!())
+        };
+        assert!(apply_archive(native_release(&NATIVE_FILES, None), root).is_err());
+        assert_eq!(fs::read(root.join("vodka-continued.exe")).unwrap(), b"installed");
+        assert!(!root.join("shader-replace").exists());
+        assert!(repair().is_err());
+        assert_eq!(fs::read(folder.join(NATIVE_FILES[0])).unwrap(), b"old");
+        assert!(!folder.join(NATIVE_FILES[1]).exists());
+        assert!(last.is_dir());
+        fs::remove_dir(&last).unwrap();
+        assert_eq!(repair().unwrap(), (None, false));
+        for name in NATIVE_FILES {
+            assert_eq!(fs::read(folder.join(name)).unwrap(), name.as_bytes());
+        }
+        assert_eq!(fs::read(folder.join("data/save")).unwrap(), b"player");
+        assert_eq!(fs::read(root.join("vodka-continued.exe")).unwrap(), b"installed");
+        assert!(!root.join("vodka-continued-launcher.exe").exists());
+        assert!(!root.join("shader-replace").exists());
+    }
+
     #[cfg(windows)]
     #[test]
     fn the_native_folder_updates_and_comes_whole_or_not_at_all() {
-        let archive = |names: &[&str]| {
-            let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
-            for name in names {
-                zip.start_file(format!("native/{name}"), zip::write::SimpleFileOptions::default()).unwrap();
-                zip.write_all(name.as_bytes()).unwrap();
-            }
-            zip.finish().unwrap()
-        };
-        let found = native_files(archive(&NATIVE_FILES)).unwrap();
-        assert_eq!(found.len(), NATIVE_FILES.len());
-        assert!(found.iter().all(|(name, bytes)| name.as_bytes() == bytes));
-        let missing = native_files(archive(&NATIVE_FILES[1..])).unwrap_err();
-        assert!(missing.to_string().contains("vodka-native.exe"));
+        assert!(install::unpack_native(native_release(&[], None)).is_err());
+        let mut duplicate = NATIVE_FILES.to_vec();
+        duplicate.push("./vodka-native.exe");
+        assert!(install::unpack_native(native_release(&duplicate, None)).is_err());
         for name in NATIVE_FILES {
+            let mut partial = NATIVE_FILES.to_vec();
+            partial.retain(|&file| file != name);
+            let missing = install::unpack_native(native_release(&partial, None)).err().unwrap();
+            assert!(missing.to_string().contains(name));
+            assert!(install::unpack_native(native_release(&NATIVE_FILES, Some(name))).is_err());
             assert_eq!(allowed_release_entry(&format!("native/{name}")), Some(Path::new("native").join(name)));
         }
         for other in ["native/larp.exe", "native/data/x", "native/hustler.exe/x", "native/../hustler.exe", "native", "native/render.pack"] {
@@ -1682,6 +1988,8 @@ mod tests {
             ("vodka-continued-1.2.1", "16108", CHECKSUMS_NAME),
             ("vodka-continued-1.2.1", "16105", ASSET_NAME),
             ("vodka-continued-1.2.0", "14986", CHECKSUMS_NAME),
+            ("vodka-continued-1.2.1-beta.10", "100", CHECKSUMS_NAME),
+            ("vodka-continued-1.2.1-beta.10", "101", ASSET_NAME),
         ] {
             let original = url(&format!(
                 "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/download/{tag}/{name}"
@@ -1698,15 +2006,16 @@ mod tests {
 
     #[test]
     fn mirror_redirects_require_exact_release_tags() {
-        for tag in ["vodka-continued-1.2.10", "vodka-continued-10.0.0"] {
+        for tag in ["vodka-continued-1.2.10", "vodka-continued-10.0.0", "vodka-continued-1.2.1-beta"] {
             let original = url(&format!("{RELEASE_PAGE}/download/{tag}/{ASSET_NAME}"));
             let next = url(&format!("{}{tag}/1/{ASSET_NAME}", MIRROR_FILES[0]));
             assert!(allowed_redirect(&[original], &next));
         }
         for tag in [
             "vodka-continued-1.2", "vodka-continued-1.2.1.0", "vodka-continued-1.2.01", "vodka-continued-1.2.+1",
-            "vodka-continued-1.2.1-beta", "vodka-continued-1.2.1+meta", "vodka-continued-v1.2.1", "Vodka-continued-1.2.1",
+            "vodka-continued-1.2.1-beta.01", "vodka-continued-1.2.1+meta", "vodka-continued-v1.2.1", "Vodka-continued-1.2.1",
             "vodka-continued-", "vodka-continued", "v1.2.1", "1.2.1", "v0.9.2-vram.1.2.1",
+            "vodka-continued-0.9.9", "vodka-continued-1.2.1-beta..2", "native-renderer-test-1.2.1",
         ] {
             let next = url(&format!("{}{tag}/1/{ASSET_NAME}", MIRROR_FILES[0]));
             assert!(!allowed_response_url(&next), "{tag}");
@@ -1772,7 +2081,7 @@ mod tests {
     #[test]
     #[ignore]
     fn mirror_release_is_usable() {
-        let info = check().expect("mirror answers");
+        let info = check_for_channel(UpdateChannel::Stable).expect("mirror answers");
         assert_eq!(info.source, "git.gtahub.st");
         assert!(info.asset_url.as_deref().is_some_and(allowed_update_url));
         assert!(info.checksums_url.as_deref().is_some_and(allowed_update_url));
@@ -1781,7 +2090,7 @@ mod tests {
         let client = http_client(Duration::from_secs(20)).unwrap();
         let sums = client.get(info.checksums_url.unwrap()).send().unwrap();
         assert!(sums.status().is_success());
-        let text = history::response_text(sums, 64 * 1024).unwrap();
+        let text = history::response_text(sums, 64 * 1024, CHECKSUMS_NAME).unwrap();
         assert!(parse_checksum(&text, ASSET_NAME).is_some());
         let zip = client.head(info.asset_url.unwrap()).send().unwrap();
         assert!(zip.status().is_success());

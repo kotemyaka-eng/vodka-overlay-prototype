@@ -8,7 +8,7 @@ $root=$PSScriptRoot
 $lm=Join-Path $root 'lmb/source'
 $vc=Join-Path $root 'continued/build'
 if(!(Test-Path "$vc/Cargo.toml") -or !(Test-Path "$lm/Cargo.toml")){
-    throw 'Extract the Vodka-Patch-1.1.3-source.zip asset from Releases before building.'
+    throw 'Extract the Vodka-Patch-1.1.4-source.zip asset from Releases before building.'
 }
 # Overlay edits in the review tree have priority.
 foreach($target in 'continued','lmb'){
@@ -28,8 +28,8 @@ $env:CARGO_PROFILE_RELEASE_STRIP='symbols'
 $sep=[char]31
 $flags="--remap-path-prefix=$env:USERPROFILE=/builder"+$sep+"--remap-path-prefix=$($env:USERPROFILE.Replace('\','/'))=/builder"+$sep+"--remap-path-prefix=$root=/sources"
 $vcflags=$flags+$sep+'-C'+$sep+'link-arg=/PDBALTPATH:%_PDB%'
-$env:VODKA_SOURCE_COMMIT='b2676aa62d760f406d9b7a07502d420ffcee4076'
-$env:VODKA_BUILD_ID='b2676aa62d76-20261228104500'
+$env:VODKA_SOURCE_COMMIT='0209b943fd2b52faa66b208bb5c160a4d9d41fc4'
+$env:VODKA_BUILD_ID='0209b943fd2b-20261229221400'
 $env:LARP_FFX_DIR=Join-Path $root 'continued/ffx-stock'
 $env:VP_FFX_STAGE=Join-Path $vc 'target/ffx-stage'
 $env:VP_LMB_SOURCE=$lm
@@ -40,6 +40,13 @@ try {
     if(!(Test-Path "$env:LARP_FFX_DIR/Kits")){& ./scripts/fetch-ffx.ps1 -Dest $env:LARP_FFX_DIR}
     $env:CARGO_ENCODED_RUSTFLAGS=$vcflags+$sep+'-C'+$sep+'target-cpu=x86-64-v3'
     Invoke-VerifiedCargo @('build','--release','--locked','-p','larp','--bin','vodka')
+    $env:CARGO_ENCODED_RUSTFLAGS=$vcflags
+    Set-Location "$vc/native"
+    $env:HUSTLER_BUILD_ID='vodka-patch-continued-1.1.4'
+    $env:LARP_OPUS_SRC='../../../third-party/opus-1.5.2'
+    $env:CARGO_ENCODED_RUSTFLAGS=$flags
+    Invoke-VerifiedCargo @('build','--locked','--release','--target','x86_64-pc-windows-msvc','-p','hustler-game','--lib')
+    $env:LARP_OPUS_SRC=$null
     $env:CARGO_ENCODED_RUSTFLAGS=$vcflags
     Set-Location "$vc/launcher"
     & pnpm install --frozen-lockfile

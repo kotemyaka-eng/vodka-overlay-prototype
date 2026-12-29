@@ -1,6 +1,6 @@
 import { profileLabel } from './profiles'
 import { gameFileWarning, graphicsSummary, playHeading } from './pages/play'
-import { icons, pathsReady } from './controls'
+import { icons, nativeBlocked, pathsReady } from './controls'
 import { firstRunPlayHint, firstRunReady } from './pages/first-run'
 import { t } from './i18n'
 import { updateShaderDrawer } from './pages/play'
@@ -36,9 +36,11 @@ function actionbar(): string {
       <button type="button" class="btn primary" id="launch-more" popovertarget="launch-menu" aria-label="${tx('More launch options')}" title="${tx('More launch options')}">${icons.chevron}</button>
       <div class="action-menu" popover id="launch-menu" role="group" aria-label="${tx('More launch options')}">
         <button type="button" data-process="play">${icons.play}<span id="launch-now">${tx('Play now (may stutter)')}</span></button>
+        <button type="button" data-action="native-play" id="native-play"${state.boot?.nativePlay ? '' : ' hidden disabled'}>${icons.play}${tx('Play native (Series X)')}</button>
         <button type="button" data-action="prepare-play" id="prepare-play">${icons.shaders}${tx('Prepare & play')}</button>
         <button type="button" data-process="shaders">${icons.shaders}${tx('Prepare shaders only')}</button>
         <button type="button" data-jump-settings="game">${icons.settings}${tx('Launch options')}</button>
+        <button type="button" data-tab="Multiplayer">${icons.multiplayer}${tx('Multiplayer')}</button>
         <button type="button" id="open-play-page" data-tab="Play">${icons.play}${tx('Play')} · ${tx('Show details')}</button>
         <button type="button" data-action="open-link" data-link="project" title="${tx('Open the project page on GTA Hub')}">${icons.external}GTA Hub</button>
         <button type="button" data-tab="Mods">${icons.mods}${tx('Mods')}</button>
@@ -113,6 +115,8 @@ function statusText(): [string, string] {
 function activityText(): string {
   if (state.stopping) return t('Stopping…')
   if (state.process?.active) {
+    if (state.process.waitingForGame && !state.process.preparing) return t('Starting…')
+    if (state.process.native) return t('Native game running')
     if (state.process.kind === 'profile') return t('NV Profile…')
     if (preparesShaders(state.process)) return t('Preparing shaders')
     const start = state.telemetry.startedAt
@@ -184,6 +188,14 @@ function updateActionbar(): void {
   if (active) el('launch-menu')?.hidePopover()
   const now = el('launch-now')
   if (now) now.textContent = joining ? t('Play now') : shadersReady() ? t('Play') : t('Play now (may stutter)')
+  const native = el<HTMLButtonElement>('native-play')
+  if (native) {
+    native.hidden = !state.boot?.nativePlay
+    const why = nativeBlocked(state.hardware)
+    native.title = why ? t(why) : ''
+    native.disabled = !!why || !state.boot?.nativePlay || !!state.boot.platform?.importPath || blocked || active || state.modsBusy ||
+      (state.firstRunPending && state.boot.firstRun) || !!state.runtimeAuto?.active || state.pathStates.gameDir.state !== 'ok'
+  }
   el<HTMLButtonElement>('prepare-play')!.disabled = !!state.runtimeBusy || !!state.runtimeAuto?.active || blocked || active || !firstRunReady() || !pathsReady('shaders', state.pathStates)
   el('shader-progress')!.hidden = !preparing
   // Native starts the game by itself.

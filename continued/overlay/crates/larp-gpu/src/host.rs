@@ -28,6 +28,7 @@ mod cardwait;
 mod ending;
 pub mod exclusive;
 mod hitch_detail;
+mod hitch_log;
 mod sweepfree;
 mod vblanks;
 mod fedscatter;
@@ -3642,6 +3643,11 @@ pub(crate) fn time_hitch<T>(slot: usize, work: impl FnOnce() -> T) -> T {
     let result = work();
     note_hitch_us(slot, start.elapsed().as_micros() as u64);
     result
+}
+
+fn hitch_threshold_set() -> bool {
+    static SET: OnceLock<bool> = OnceLock::new();
+    *SET.get_or_init(|| std::env::var("LARP_HITCH_MS").is_ok_and(|v| v.trim().parse::<u64>().is_ok()))
 }
 
 fn hitch_threshold_us() -> u64 {
@@ -23088,6 +23094,7 @@ struct Meter {
     intervals: Vec<u32>,
     gate: crate::frame::GateStats,
     adaptive_wait_us: u64,
+    hitches: hitch_log::HitchLog,
     prep_copies: HitchCopies,
     back_copies: HitchCopies,
     /// The caption the window had, once read.
@@ -23118,6 +23125,7 @@ impl Meter {
             intervals: Vec::new(),
             gate: Default::default(),
             adaptive_wait_us: 0,
+            hitches: hitch_log::HitchLog::default(),
             prep_copies: HitchCopies::default(),
             back_copies: HitchCopies::default(),
             caption: None,
@@ -23195,7 +23203,18 @@ impl Meter {
                 present_us: h_us[HITCH_PRESENT],
                 paced_us,
             });
-            if thresh > 0 && u64::from(dt_us) >= thresh && !crate::pipeline::startup_active() {
+            if let Some(rest) = self.hitches.over(now) {
+                tracing::warn!(
+                    frames = rest.frames,
+                    longest_ms = format_args!("{:.1}", f64::from(rest.longest_us) / 1e3),
+                    average_ms = format_args!("{:.1}", rest.total_us as f64 / f64::from(rest.frames) / 1e3),
+                    "hitches: more slow frames in the last seconds, without a line each (LARP_HITCH_MS=65 writes all)"
+                );
+            }
+            // Someone who set a threshold looks for hitches and wants them all.
+            if thresh > 0 && u64::from(dt_us) >= thresh && !crate::pipeline::startup_active()
+                && (hitch_threshold_set() || self.hitches.admits(now, dt_us))
+            {
                 let (recovers, wait_us) = FRAME_BATCH_STATS.get().map_or((0, 0), |take| take());
                 // Samples overlap across workers and nested waits. They
                 // cannot be summed or subtracted from wall-clock time.
@@ -23713,6 +23732,9 @@ impl Host {
         // The scene plane sets the presentation size. Overlay planes, including
         // the Series S 4K UI, are sampled at that size when composed.
         let size @ [width, height] = [desc.Width as u32, desc.Height];
+        if width == 0 || height == 0 {
+            return None;
+        }
         if !over.is_empty() {
             static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if !ONCE.swap(true, Ordering::Relaxed) {
@@ -23725,6 +23747,7 @@ impl Host {
             }
         }
         let mut presenter = self.presenter.lock().unwrap_or_else(|e| e.into_inner());
+        let _sl_present_thread = crate::streamline::enter_present_thread();
         // Guest order may end before DXGI. Keep Reflex ownership serialized
         // by the presenter itself through every early return.
         let _reflex = crate::reflex::present_prepare();
@@ -24013,11 +24036,13 @@ impl Host {
                 let reflex_frame = crate::reflex::presenting_frame();
                 let present_t0 = std::time::Instant::now();
                 crate::reflex::present_call_begin(reflex_frame);
-                let hr = {
+                let (present_entry, hr) = {
                     let _guard = self.present_lock.lock().unwrap_or_else(|e| e.into_inner());
-                    entry = std::time::Instant::now();
-                    p.swap_chain.Present(sync_interval, flags)
+                    crate::streamline::present_sync(|| {
+                        (std::time::Instant::now(), p.swap_chain.Present(sync_interval, flags))
+                    })
                 };
+                entry = present_entry;
                 crate::reflex::present_call_end(reflex_frame);
                 presented(hr);
                 note_hitch_us(HITCH_PRESENT, present_t0.elapsed().as_micros() as u64);
@@ -24320,9 +24345,7 @@ enum WindowCandidate {
     No,
 }
 
-/// The smallest client area a window not made by the title must have to be
-/// presented to.
-pub(crate) const MIN_FOREIGN_WINDOW: (i32, i32) = (320, 200);
+use crate::windowplace::MIN_SIZE as MIN_FOREIGN_WINDOW;
 
 fn window_candidate(hooked: bool, ex_style: u32, width: i32, height: i32) -> WindowCandidate {
     if hooked {
@@ -26582,7 +26605,7 @@ fn make_window(width: u32, height: u32,source:Option<HWND>) -> windows::core::Re
         };
         AdjustWindowRect(&mut rect, WS_OVERLAPPEDWINDOW, false)?;
         let (w, h) = (rect.right - rect.left, rect.bottom - rect.top);
-        let (x, y, w, h) = crate::windowplace::restore_own(w, h).unwrap_or_else(|| {
+        let (x, y, w, h) = crate::windowplace::restore_own(w, h, (0, 0)).unwrap_or_else(|| {
             let mut old = RECT::default();
             if source.is_some_and(|s| GetWindowRect(s, &mut old).is_ok()) && old.left > -30000 && old.top > -30000 {
                 (old.left, old.top, w, h)

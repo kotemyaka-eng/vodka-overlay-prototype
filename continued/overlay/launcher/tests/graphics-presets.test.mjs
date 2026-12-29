@@ -77,7 +77,7 @@ test('the labeled graphics buttons and search results save and restore Custom fo
     const html = app.renderGraphicsTop({ budget_gb: 12, reasons: [] })
     assert.match(html, /class="continued-hero"[\s\S]+VODKA <em>CONTINUED<\/em>/)
     assert.match(html, /class="looks" role="radiogroup" aria-label="Quality preset">/)
-    assert.deepEqual([...html.matchAll(/data-profile="([^"]+)"/g)].map(m => m[1]), ['max-fps', 'performance', 'balanced', 'quality', 'max-quality', 'custom'])
+    assert.deepEqual([...html.matchAll(/data-profile="([^"]+)"/g)].map(m => m[1]), ['max-fps', 'performance', 'balanced', 'quality', 'max-quality', 'portwatch', 'custom'])
     assert.equal(html.match(/tabindex="0"/g).length, 1)
     assertCustom(html, true, false)
     await clickPreset(app, id, html)
@@ -143,7 +143,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
     for (const key of ['desired_fps', 'graphics_quality_preset', 'first_person', 'resolution', ...Object.keys(personal)]) {
       assert.ok(!(key in pro), key)
     }
-    assert.equal(app.graphicsPresets().length, 5)
+    assert.equal(app.graphicsPresets().length, 6)
     for (const [id, mode, draw, density] of [
       ['max-fps', 'performance', '50%', '40%'], ['performance', 'balanced', '70%', '50%'],
       ['balanced', 'quality', '80%', '75%'], ['quality', 'quality', '100%', '100%'],
@@ -717,4 +717,161 @@ test('processors of up to 12 threads get the recommendation too, and a small car
   app.hardware.logicalCores = 12
   app.hardware.vramBytes = 8 * 2 ** 30
   assert.equal(why(), 'Recommended for 8 GB')
+})
+
+test('a new installation starts on Quality once, and settings that are there stay', async () => {
+  for (const [arch, upscaler] of [['ampere', 'dlss'], ['rdna3', 'fsr']]) {
+    const app = fixture(arch)
+    app.boot = { firstRun: true }
+    app.values = {}
+    app.hardwarePending = true
+    await app.startOnQuality()
+    assert.equal(app.writes.length, 0, 'waits until the card is known')
+    app.hardwarePending = false
+    let redrawn = 0
+    app.refreshSettingsViewPreservingFocus = () => { redrawn++ }
+    await app.startOnQuality()
+    assert.equal(redrawn, 1, 'the settings page shows it at once')
+    assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
+    assert.equal(app.writes.length, 1)
+    assert.equal(app.writes[0].upscaler, upscaler)
+    assert.equal(app.writes[0].upscaler_mode, 'quality')
+    assert.equal(app.writes[0].draw_scale, '100%')
+    assert.equal(app.writes[0].crowd_density, '100%')
+    assert.ok(!('frame_generation' in app.writes[0]))
+    app.values = {}
+    await app.startOnQuality()
+    assert.equal(app.writes.length, 1, 'not again after a reset')
+  }
+  const known = fixture()
+  known.boot = { firstRun: false }
+  known.values = {}
+  await known.startOnQuality()
+  const brought = fixture()
+  brought.boot = { firstRun: true }
+  brought.values = { draw_scale: '70%' }
+  await brought.startOnQuality()
+  assert.deepEqual([known.writes.length, brought.writes.length], [0, 0])
+})
+
+test('the PortWatch test sets what a report asks for, and the next preset gives everything back', async () => {
+  for (const [arch, upscaler] of [['ampere', 'dlss'], ['rdna3', 'fsr']]) {
+    for (const next of ['quality', 'performance', 'custom']) {
+      const app = fixture(arch)
+      if (next !== 'performance') { // and once without storage
+        const kept = new Map()
+        app.localStorage = { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) }
+      }
+      const before = { frame_generation: '3x', perf_overlay: 'simple', draw_scale: '92%' }
+      Object.assign(app.values, before)
+      Object.assign(app.config.launch, { resolution: '1920x1080', ultrawide: true, rt: 'off' })
+      const launch = { ...app.config.launch }
+      await clickPreset(app, 'portwatch')
+      const { console, resolution, rt, ultrawide } = app.config.launch
+      assert.deepEqual([console, resolution, rt, ultrawide], ['series-x', '3840x2160', 'hardware', false])
+      for (const [key, value] of Object.entries({ upscaler, upscaler_mode: 'quality', frame_generation: 'off', perf_overlay: 'full', crowd_density: '100%', draw_scale: '100%' })) {
+        assert.equal(app.values[key], value, key)
+      }
+      // It has all the Quality tier has, but only one button is lit.
+      assert.deepEqual(Array.from(app.graphicsPresets().filter(app.matchesPreset), item => item.id), ['portwatch'])
+      const html = app.renderGraphicsTop({})
+      assert.match(presetButton(html, 'portwatch'), /aria-checked="true"/)
+      assert.match(html, /data-action="undo-preset"/)
+      // A second click must not remember the test itself.
+      await clickPreset(app, 'portwatch', html)
+      await clickPreset(app, next)
+      assert.deepEqual({ ...app.config.launch }, launch)
+      assert.equal(app.values.frame_generation, '3x')
+      assert.equal(app.values.perf_overlay, 'simple')
+      if (next === 'custom') assert.equal(app.values.draw_scale, '92%')
+      else assert.equal(app.graphicsPresets().find(app.matchesPreset).id, next)
+    }
+    const app = fixture(arch)
+    const [values, launch] = [{ ...app.values }, { ...app.config.launch, resolution: 'default', rt: 'hardware', ultrawide: false }]
+    app.config.launch = { ...launch }
+    app.applyGraphicsPreset('portwatch')
+    app.undoGraphicsPreset()
+    assert.deepEqual({ ...app.config.launch }, launch)
+    assert.deepEqual({ ...app.values }, values)
+  }
+})
+
+test('the PortWatch test keeps XeSS, whose Ultra Quality renders the same size', () => {
+  const app = fixture('rdna3')
+  app.values.upscaler = 'xess'
+  app.applyGraphicsPreset('portwatch')
+  assert.equal(app.values.upscaler, 'xess')
+  assert.equal(app.values.upscaler_mode, 'ultra quality')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'portwatch')
+})
+
+test('PortWatch returns test-only settings after a tier edit and restart, once', async () => {
+  const storage = new Map()
+  const localStorage = { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) }
+  const app = fixture()
+  app.localStorage = localStorage
+  Object.assign(app.config.launch, { resolution: '1920x1080', ultrawide: true, rt: 'off' })
+  Object.assign(app.values, { frame_generation: '3x', perf_overlay: 'simple', draw_scale: '92%' })
+  const before = { ...app.config.launch }
+  await clickPreset(app, 'portwatch')
+  app.values.draw_scale = '90%'
+  const next = fixture()
+  Object.assign(next, { config: structuredClone(app.config), values: { ...app.values }, localStorage })
+  await clickPreset(next, 'performance')
+  assert.deepEqual({ ...next.config.launch }, before)
+  assert.equal(next.values.frame_generation, '3x')
+  assert.equal(next.values.perf_overlay, 'simple')
+  assert.equal(next.values.draw_scale, '70%')
+  assert.equal(next.customPreset().settings.draw_scale, '92%')
+  next.values.frame_generation = 'off'
+  await clickPreset(next, 'balanced')
+  assert.equal(next.values.frame_generation, 'off')
+})
+
+test('PortWatch preserves later manual overrides and Undo restores its pending return', async () => {
+  const app = fixture()
+  Object.assign(app.config.launch, { resolution: '1920x1080', ultrawide: true, rt: 'off' })
+  Object.assign(app.values, { frame_generation: '3x', perf_overlay: 'simple' })
+  await clickPreset(app, 'portwatch')
+  app.config.launch.resolution = '2560x1440'
+  app.values.perf_overlay = 'off'
+  await clickPreset(app, 'quality')
+  assert.equal(app.config.launch.resolution, '2560x1440')
+  assert.equal(app.values.perf_overlay, 'off')
+  assert.equal(app.config.launch.ultrawide, true)
+  assert.equal(app.values.frame_generation, '3x')
+  app.undoGraphicsPreset()
+  assert.equal(app.values.frame_generation, 'off')
+  await clickPreset(app, 'balanced')
+  assert.equal(app.values.frame_generation, '3x')
+  assert.equal(app.config.launch.resolution, '2560x1440')
+})
+
+test('matching PortWatch by hand does not give the launcher ownership of those settings', async () => {
+  const app = fixture()
+  app.config.activeProfile = 'Mine'
+  app.boot = { defaultLaunch: { console: 'series-s', resolution: 'default', ultrawide: false, rt: 'off' } }
+  const test = app.graphicsPresets().find(item => item.id === 'portwatch')
+  Object.assign(app.values, test.settings)
+  Object.assign(app.config.launch, test.launch)
+  await clickPreset(app, 'balanced')
+  assert.equal(app.config.launch.resolution, test.launch.resolution)
+  assert.equal(app.values.perf_overlay, test.settings.perf_overlay)
+})
+
+test('reapplying PortWatch never saves the test as Custom or replays a pinned rate', async () => {
+  const app = fixture()
+  Object.assign(app.values, { frame_generation: '3x', draw_scale: '92%' })
+  await clickPreset(app, 'portwatch')
+  app.values.draw_scale = '90%'
+  await clickPreset(app, 'portwatch')
+  app.config.linux = { pins: { frame_generation: '2x' } }
+  await clickPreset(app, 'performance')
+  assert.equal(app.config.launch.console, 'series-s')
+  assert.ok(!('frame_generation' in app.writes.at(-1)))
+  delete app.config.linux
+  app.values.frame_generation = '4x'
+  await clickPreset(app, 'custom')
+  assert.equal(app.values.draw_scale, '92%')
+  assert.equal(app.values.frame_generation, '4x')
 })

@@ -2,13 +2,14 @@ import { closeDropdown, dropdownTarget, syncDropdowns } from './dropdown'
 import { parents } from './pages/settings/sections'
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
 import { actionbar, home, requestPlayAfterFocus, updateActionbar, updateTopbarLiveChip } from './actionbar'
-import { applyGraphicsPreset, resetExperimental, undoGraphicsPreset } from './graphics-presets'
+import { applyGraphicsPreset, resetExperimental, startOnQuality, undoGraphicsPreset } from './graphics-presets'
 import { clearTrimUndo, handleFitAction } from './vram-fit'
 import { setPlayWhenDone } from './preparation'
 import { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, menuOpener, noteMenuOpener, placeMenu, positionUpdateMenu, showPreviousVersions, showUpdate, updateLocksClose } from './updates'
-import { icons, pathsReady } from './controls'
+import { icons, nativeBlocked, pathsReady } from './controls'
 import { refreshDisplays } from './displays'
 import { flashCopied, renderNotice, setNotice, updateSyncPill } from './feedback'
+import { confirmAction } from './confirm'
 import { openReport } from './reports'
 import { getLanguage, setLanguage, t } from './i18n'
 import { updateCrashCard } from './pages/crash-card'
@@ -18,6 +19,7 @@ import { resetRemap } from './pages/remap'
 import { logsPage, renderLogActions, runLogAction } from './pages/logs'
 import { benchmarkPage } from './pages/benchmark'
 import { modsPage, refreshMods, runModAction } from './pages/mods'
+import { handOverServer, multiplayerPage, openMultiplayer, playOnline } from './pages/multiplayer'
 import { gameFileWarning, launchNotices, playHeading, playPage, shaderDrawer, updateFactsBar, updateHomeFacts, updateQuickGraphics, updateShaderDrawer } from './pages/play'
 import { refreshSaveSources, runSaveAction, savesPage } from './pages/saves'
 import {
@@ -81,6 +83,7 @@ const pages: Record<Tab, { label: string; icon: string; page: Page }> = {
   Play: { label: 'Play', icon: icons.play, page: playPage },
   Settings: { label: 'Settings', icon: icons.settings, page: settingsPage },
   Benchmark: { label: 'Benchmark', icon: icons.benchmark, page: benchmarkPage },
+  Multiplayer: { label: 'Multiplayer', icon: icons.multiplayer, page: multiplayerPage },
   Saves: { label: 'Saves', icon: icons.folder, page: savesPage },
   Mods: { label: 'Mods', icon: icons.mods, page: modsPage },
   System: { label: 'System', icon: icons.setup, page: systemPage },
@@ -156,10 +159,12 @@ function getTopbarSubtitle(tab: Tab = 'Settings'): string {
     case 'Settings':
       // Launcher writes load at startup; only the in-game F10 menu applies changes live.
       if (state.process?.active && state.process.kind === 'play') {
-        return t('Changes here apply the next time you start the game. Press F10 in game to change settings now.').replace('F10', (state.values?.menu_key ?? 'f10').toUpperCase())
+        return playHeading()[1]
       }
       return state.settingsTab === 'advanced' && !state.search && !state.changedOnly
         ? t('For troubleshooting and testing. The defaults are best for most players.') : ''
+    case 'Multiplayer':
+      return ''
     case 'Mods':
       return t('Changes apply the next time you play.')
     case 'Benchmark':
@@ -222,7 +227,7 @@ function updateChrome(): void {
   updateSystemBadge()
   markPlace()
   const nextLaunch = el('next-launch')
-  if (nextLaunch) nextLaunch.hidden = !state.process?.active || state.process.kind !== 'play'
+  if (nextLaunch) nextLaunch.hidden = !state.process?.active || state.process.kind !== 'play' || !!state.process.native
   updateShaderDrawer()
 
   const consoleDot = el('nav-dot-console')
@@ -413,7 +418,7 @@ function applyTokenColorChange(tokenKey: string, hexValue: string, fromCoreAccen
   scheduleColorSave()
 }
 
-const primary: Tab[] = ['Play', 'Settings', 'Saves', 'Mods', 'System']
+const primary: Tab[] = ['Play', 'Settings', 'Multiplayer', 'Saves', 'Mods', 'System']
 const subTabs: Partial<Record<Tab, string[]>> = {
   get System() {
     return state.boot?.platform.actions.includes('benchmark')
@@ -568,7 +573,7 @@ function renderPane(...only: Tab[]): void {
   updateChrome()
 }
 
-async function launchProcess(kind: ProcessKind, playAfter = false): Promise<void> {
+async function launchProcess(kind: ProcessKind, playAfter = false, online = false): Promise<void> {
   const installing = kind === 'play' ? state.runtimeAuto?.active : undefined
   if (state.starting && installing) {
     const stopped = state.runtimeAuto!.stop(true)
@@ -596,6 +601,8 @@ async function launchProcess(kind: ProcessKind, playAfter = false): Promise<void
       if (state.cacheEdit === edit) state.cacheEdit = undefined
       return
     }
+    // Play can come before the setup is finished.
+    if (kind === 'play') await startOnQuality()
     await flushPendingWrites()
     if (needsCache && edit !== state.cacheEdit) return
     if (revision !== state.updateRevision || state.updateInstalling || !pathsReady(kind, state.pathStates)) return
@@ -612,7 +619,8 @@ async function launchProcess(kind: ProcessKind, playAfter = false): Promise<void
           edit !== state.cacheEdit || revision !== state.updateRevision || !pathsReady(kind, state.pathStates)) return
     }
     if (kind === 'shaders') setPlayWhenDone(playAfter)
-    await invoke<void>('start_process', { config: state.config, kind, changes: {} })
+    if (online) await handOverServer()
+    await invoke<void>('start_process', { config: state.config, kind, changes: {}, online })
   } catch (error) {
     if (kind === 'shaders') setPlayWhenDone(false)
     state.telemetry.startedAt = null
@@ -657,6 +665,7 @@ function normalizeTab(value: string): Tab {
     case 'Benchmark': return subTabs.System?.includes(value) ? value : 'System'
     case 'Play': return playShown() ? 'Play' : 'Settings'
     case 'Settings':
+    case 'Multiplayer':
     case 'Saves':
     case 'Mods':
     case 'System':
@@ -694,6 +703,7 @@ function goTo(next: Tab, sub: string, focus: boolean, smooth: boolean): void {
     }
     if (state.tab === 'Saves') void refreshSaveSources()
     if (state.tab === 'Mods') void refreshMods()
+    if (state.tab === 'Multiplayer') void openMultiplayer()
   }
   showPage(primaryTab(), smooth)
   if (turned) {
@@ -769,6 +779,59 @@ async function closeAfterSaving(): Promise<void> {
   }
 }
 
+async function launchNative(): Promise<void> {
+  const revision = state.updateRevision
+  const profile = state.config.activeProfile
+  const game = state.config.paths.gameDir
+  // A saved installation can be back in setup solely to repair the regular core.
+  const available = () => state.boot?.nativePlay && !nativeBlocked(state.hardware) && !state.boot.platform?.importPath &&
+    !(state.firstRunPending && state.boot.firstRun) && !state.pendingPaths?.size &&
+    !state.runtimeAuto?.active && !state.runtimeBusy && !state.setupBusy && !state.modsBusy &&
+    !state.process?.active && !state.benchmarkActive && !state.stopping && !state.editingProfile &&
+    !state.updateInstalling && revision === state.updateRevision && state.pathStates.gameDir.state === 'ok' &&
+    profile === state.config.activeProfile && game === state.config.paths.gameDir
+  // Blur checks the new game folder before it enters the config queue.
+  if (state.pendingPaths?.size && (await Promise.all(state.pendingPaths)).includes(false)) return
+  if (!available() || profileEditBlocked()) return
+  const detail = t('Requires a prepared Series X package. Native saves are separate. Resolution, memory budgets, texture cache and manual GPU diagnostics carry over. Native shortcut, overlay and controller settings override desktop defaults.')
+  // A queued first save can select a different bindings folder.
+  if (state.bindingsSaveTimer !== undefined || state.savingCount > 0) {
+    try {
+      await flushPendingWrites()
+    } catch (error) {
+      setNotice(error, true)
+      return
+    }
+    if (!available() || profileEditBlocked()) return
+  }
+  // F10 can edit the selected file. Only offer a saved, enabled map and
+  // keep the exact revision the player agreed to share for this launch.
+  const source = state.bindingsSource?.digest && state.bindingsState?.enabled && !state.bindingsLoading && !state.bindingsError
+    ? { ...state.bindingsSource } : undefined
+  const share = source ? { label: t('Use saved desktop key bindings this time. In-game edits also change the desktop file.'), checked: false } : undefined
+  if (!await confirmAction(t('Play native (Series X)'), `<p><bdi>${esc(profile)}</bdi></p><p>${esc(detail)}</p>`, t('Play'), undefined, share)) return
+  if (!available() || profileEditBlocked()) return
+  state.starting = true
+  updateChrome()
+  try {
+    await flushPendingWrites()
+    if (!available()) return
+    setNotice()
+    const sharedBindings = share?.checked ? source : undefined
+    if (sharedBindings && (sharedBindings.path !== state.bindingsSource?.path ||
+        sharedBindings.digest !== state.bindingsSource.digest || state.bindingsError || !state.bindingsState?.enabled)) {
+      return setNotice(t('Reload bindings.ini from disk'), true)
+    }
+    await invoke<void>('play_native', { config: state.config, sharedBindings })
+  } catch (error) {
+    setNotice(error === 'bindings-changed' ? t('Reload bindings.ini from disk') : error, true)
+  } finally {
+    state.starting = false
+    updateChrome()
+    state.runtimeAuto?.settled()
+  }
+}
+
 async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<void> {
   if (name === 'manage-profiles') {
     selectTab('Settings')
@@ -823,9 +886,15 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'notice-open-graphics':
       selectSettingsSection('graphics', selectTab)
       break
+    case 'native-play':
+      await launchNative()
+      break
     case 'prepare-play':
       if (!state.ready || isBusyProcess()) return
       await launchProcess('shaders', true)
+      break
+    case 'play-online':
+      await playOnline(() => launchProcess('play', false, true))
       break
     case 'hero-play':
     case 'topbar-launch':
@@ -967,6 +1036,11 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await invoke<void>('open_cache', { path: state.config.paths.cacheDir })
       break
     }
+    case 'open-native-logs':
+      if (!await invoke<boolean>('open_native_logs').catch(() => false)) {
+        setNotice(t('Could not open the native log folder. Check {0}.', '%LOCALAPPDATA%\\VodkaContinued\\Native'), true)
+      }
+      break
     case 'open-logs':
       await invoke<void>('open_logs')
       break
@@ -1128,6 +1202,10 @@ function mountShell(): void {
           <section class="page" id="page-Settings" data-page="Settings" role="tabpanel" aria-labelledby="tab-Settings">
             <div class="page-title" aria-hidden="true">${tx('Settings')}</div>
             <div class="pane" id="pane-Settings"></div>
+          </section>
+          <section class="page" id="page-Multiplayer" data-page="Multiplayer" role="tabpanel" aria-labelledby="tab-Multiplayer">
+            <div class="page-title" aria-hidden="true">${tx('Multiplayer')}</div>
+            <div class="pane" id="pane-Multiplayer"></div>
           </section>
           <section class="page" id="page-Saves" data-page="Saves" role="tabpanel" aria-labelledby="tab-Saves">
             <div class="page-title" aria-hidden="true">${tx('Saves')}</div>

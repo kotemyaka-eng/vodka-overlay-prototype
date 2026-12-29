@@ -4,7 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  static void CheckContinued(string test,string install,string original,string shared){
-    Test(FitsC(install),"Continued 1.1.3 supported hashes");
+    Test(FitsC(install),"Continued 1.1.4 supported hashes");
     var retired=From(test,"retired");
     Write(From(retired,"vodka.exe"),"ignored");
     Write(From(retired,"vodka-launcher.exe"),"ignored");
@@ -17,7 +17,12 @@ internal sealed partial class Patch {
     var target=From(test,"isolated/launcher-config.json");
     var title=From(test,"test-data/7952987A");
     foreach(var n in cn.Take(2))Copy(From(install,n),From(mock,n));
+    Test(!FitsC(mock),"incomplete Native package rejected");
+    foreach(var n in nativeFiles.Concat(new[]{cn[3]}))Copy(From(install,n),From(mock,n));
     Test(FitsC(mock),"clean install without prior menu");
+    File.AppendAllText(From(mock,cn[3]),"unknown");
+    Test(!FitsC(mock),"unknown Native DLL rejected");
+    Copy(From(install,cn[3]),From(mock,cn[3]));
     if(File.Exists(From(install,cn[2])))Copy(From(install,cn[2]),From(mock,cn[2]));
     Test(FitsC(mock),"updated runner alongside old F10");
     var other=From(mock,"launcher-config.json");
@@ -49,10 +54,13 @@ internal sealed partial class Patch {
        try{rollback.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
     }
     Test(failed&&Hash(From(mock,cn[0]))==previous[0]&&Read(locked)=="old notice"&&!File.Exists(target),"Continued locked notice rolls back launcher");
+    Test(Hash(From(mock,cn[3]))==previous[3],"restored Native DLL on failure");
     var tx=new Transaction();
     StageC(mock,tx,From(test,"c-job2"),src,cfg,dst,target);
     Test(tx.Commit()&&FitsC(mock)&&cn.Select((n,j)=>Hash(From(mock,n))==CHashes.Files[j]).All(f=>f),"Continued install and hashes");
-    Test(previous[0]!=CHashes.Files[0]&&previous[1]!=CHashes.Files[1],"Continued 1.1.3 launcher and runtime upgraded");
+    Test(previous[0]!=CHashes.Files[0]&&previous[1]!=CHashes.Files[1],"Continued 1.1.4 launcher and runtime upgraded");
+    Test(previous[3]==origC[3]&&previous[3]!=CHashes.Files[3]&&Hash(From(mock,cn[3]))==CHashes.Files[3],"Native DLL updated");
+    Test(nativeFiles.Select((n,j)=>Hash(From(mock,n))==nativeHashes[j]).All(ok=>ok),"official Native helpers preserved");
     var doc=json.Deserialize<Dictionary<string,object>>(Read(target));
     Test(Value(doc,"activeProfile")=="Ультра_DLSS_5"&&((Dictionary<string,object>)doc["profiles"]).Count==3,"1 active and 3 saved launcher profiles");
     Test(Directory.GetFiles(From(dst,"presets"),"p-*.vpc").Length==4&&Read(From(dst,"presets/selected.txt"))=="Ультра_DLSS_5","4 F10 profiles, no stale preset");

@@ -130,6 +130,11 @@ export function gameFileWarning(): string {
 }
 
 function playHeading(): [string, string] {
+  if (isPlaying() && state.process?.waitingForGame) return [t('Starting…'), '']
+  if (isPlaying() && state.process?.native) {
+    const key = state.process.nativeMenuKey
+    return [t('Native game running'), key ? t('{0} opens the settings in the game', key) : '']
+  }
   if (isPlaying()) return [t('Playing'), t('Changes here apply the next time you start the game. Press F10 in game to change settings now.').replace('F10', (state.values?.menu_key ?? 'f10').toUpperCase())]
   if (showFirstRun()) return [t('Set up VODKA'), firstRunSubtitle()]
   if (preparesShaders(state.process)) {
@@ -176,7 +181,7 @@ const lastFacts = new WeakMap<HTMLElement, string>()
 function updateFactsBar(): void {
   const bar = el('play-facts')
   if (!bar) return
-  bar.hidden = state.subTab !== 'Health'
+  bar.hidden = state.subTab !== 'Health' || !!(state.process?.active && state.process.native)
   if (bar.hidden) return
   el('health-title')!.textContent = playHeading()[0]
   el('health-note')!.textContent = shadersReady() ? '' : t('Preparing shaders first reduces stutter in new areas.')
@@ -214,6 +219,13 @@ export function graphicsSummary(): string {
 export function updateHomeFacts(): void {
   const host = el('home-facts')
   if (!host) return
+  if (state.process?.active && state.process.native) {
+    // The regular graphics preset and key binding do not describe this run.
+    host.textContent = ''
+    lastFacts.delete(host)
+    el('home-hint')!.textContent = playHeading()[1]
+    return
+  }
   const [profile, upscaling, output] = graphicsParts()
   const fit = currentFit()
   const preparing = preparesShaders(state.process)

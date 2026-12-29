@@ -50,6 +50,23 @@ static WHEEL: AtomicI32 = AtomicI32::new(0);
 mod tests {
     use super::*;
     #[test]
+    fn tracing_takes_the_desktop_only_outside_a_modal_edit() {
+        if !super::super::tests::isolated(&[("VODKA_PT_FULL", "1")]) { return; }
+        let mut s = super::super::tests::closed_menu();
+        s.menu.desktop.open = true;
+        s.menu.desktop.recording = Some(0);
+        let now = Instant::now();
+        assert_eq!(pathtracing::poll(&mut s, 0, &[0x70], now), None);
+        assert!(s.menu.desktop.open);
+        s.menu.desktop.recording = None;
+        pathtracing::poll(&mut s, 0, &[], now);
+        assert_eq!(pathtracing::poll(&mut s, 0, &[0x70], now), Some(true));
+        assert!(!s.menu.desktop.open);
+        assert_eq!(pathtracing::poll(&mut s, TOGGLE, &[F10], now), None);
+        assert_eq!(s.menu.held & TOGGLE, 0);
+    }
+
+    #[test]
     #[ignore = "UI integration test with the companion next to the test executable"]
     fn panel_roundtrip() {
         let dir = std::path::PathBuf::from(std::env::var_os("VODKA_FIXTURE").unwrap());
@@ -261,7 +278,11 @@ pub(crate) fn hotkey() -> u8 {
     let saved = configured_hotkey();
     // F10 is excluded from the upstream HUD-key choices. Keep it reachable
     // when an older profile happens to reuse the new performance key.
-    if crate::modules::gameinput::is_perf_key(saved) { F10 } else { saved }
+    if crate::modules::gameinput::is_perf_key(saved) || crate::modules::gameinput::path_tracing_key(saved) {
+        F10
+    } else {
+        saved
+    }
 }
 
 pub(crate) fn scroll(delta: i32) {
@@ -610,7 +631,14 @@ fn snapshot(s: &State) -> String {
             if def.target==Target::PerfOverlay {
                 selected=1+larp_gpu::overlay::perf::size() as usize;
             }
+            if def.key == "panel_key" && larp_gpu::path_tracing::there() {
+                selected = 1 + def.choices.iter().position(|c| crate::modules::gameinput::is_perf_key(c.value as u8))
+                    .unwrap_or(selected - 1);
+            }
             for (i,c) in def.choices.iter().enumerate() {
+                if def.key == "panel_key" && crate::modules::gameinput::path_tracing_key(c.value as u8) {
+                    continue;
+                }
                 choices.push(format!("{}={}", i+1, compact_value(def.key,c.text,false)));
                 english.push(format!("{}={}", i+1, compact_value(def.key,c.text,true)));
             }
@@ -809,6 +837,18 @@ fn set(s: &mut State, id: &str, value: usize) {
     }
 }
 
+/// Only one panel should receive input. Keep confirmations and edits modal.
+pub(super) fn yield_to_tracing(s: &mut State) -> bool {
+    let desktop = &s.menu.desktop;
+    if desktop.open {
+        if desktop.recording.is_some() || desktop.trial.is_some() || desktop.naming {
+            return false;
+        }
+        dismiss(s);
+    }
+    true
+}
+
 fn dismiss(s: &mut State) {
     if s.menu.desktop.trial.take().is_some(){exclusive::cancel();}
     larp_gpu::desktop::clear(true);
@@ -857,6 +897,8 @@ fn record(s: &mut State, which: usize, keys: &[u8], held: u32) {
     mnk::set_capturing_rebind(false);
     let result = if vk == 27 {
         Ok(())
+    } else if crate::modules::gameinput::path_tracing_key(vk) {
+        Err("F1–F3 используются трассировкой путей. / F1–F3 are used by path tracing.".into())
     } else if which == usize::MAX {
         if crate::modules::gameinput::is_perf_key(vk) {
             Err("Клавиша занята панелью FPS. / Key used by the FPS overlay.".to_owned())

@@ -24,6 +24,7 @@ import { changeMods, refreshMods, setMod } from './pages/mods'
 import { setQuitGame } from './pages/quit-game'
 import { setFixedPages, setPlayPage } from './long-page'
 import { setKeepNews, startNews } from './whats-new'
+import { applyNativeDefault } from './native-default'
 import { askForReports, reportCrash, setCrashReports } from './reports'
 import {
   ingestLogMetrics,
@@ -586,12 +587,14 @@ function wireEvents(): void {
   window.addEventListener('focus', () => {
     void refreshMods()
     void refreshSettings()
+    void refreshNativeMenuKey()
     void refreshDisplays()
   })
 
   window.setInterval(() => {
     if (!document.hidden) {
       void refreshSettings()
+      void refreshNativeMenuKey()
     }
   }, 2500)
 
@@ -622,11 +625,66 @@ async function refreshSetup(): Promise<void> {
   await Promise.all([checks, refreshSaveSources().then(redraw)])
 }
 
+// Read the key the game actually accepted, including live edits and fallback.
+// A delayed response cannot change the next run or the regular renderer's hint.
+async function refreshNativeMenuKey(): Promise<void> {
+  const run = state.process
+  if (!run?.active || !run.native || run.waitingForGame || run.nativeMenuPending) return
+  run.nativeMenuPending = true
+  try {
+    const key = await invoke<string | null>('native_menu_key').catch(() => null)
+    const label = key && /^F(?:[1-4]|10)$/.test(key) ? key : undefined
+    if (run !== state.process || !run.active || label === run.nativeMenuKey) return
+    run.nativeMenuKey = label
+    updateChrome()
+  } finally {
+    delete run.nativeMenuPending
+  }
+}
+
+// Only the separate Play native route sends these codes. Never show raw helper output.
+function showNativeFailure(message: string): void {
+  const log = /^(log|partial):(play-\d{1,10}(?:-\d{1,39})?\.log)$/.exec(message)
+  if (log) {
+    const text = log[1] === 'partial'
+      ? t('Native play log {0} may be incomplete. Keep it private.', log[2])
+      : t('Native play failed. Check {0}. Keep the full log private.', log[2])
+    setNotice(text, true,
+      [{ label: 'Open Logs Folder', action: 'open-native-logs', primary: true }])
+    return
+  }
+  switch (message) {
+    case 'resolution': setNotice(t('Unsupported native resolution. Select Default or 1920x1080 and retry.'), true); break
+    case 'prepare': setNotice(t('Run native preparation for this game folder, then try again.'), true); break
+    case 'graphics': setNotice(t('Native graphics setup failed. Check your graphics driver or switch to the Legacy renderer.'), true); break
+    case 'rx6000': setNotice(t('Native play is unavailable on Radeon RX 6000. Switch to the Legacy renderer.'), true); break
+    case 'partial': setNotice(t('Native play log may be incomplete. Check free space and folder permissions.'), true); break
+    case 'game': setNotice(t('The native game exited with an error. No log was identified for this launch.'), true); break
+    default: setNotice(t('Native play failed. Check the game folder and native package.'), true)
+  }
+}
+
 function handleProcessStatus(payload: DiagnosticStatus): void {
   const wasActive = !!state.process?.active
   const wasPreparing = !!state.process?.preparing
+  const wasWaiting = !!state.process?.waitingForGame
   state.process = payload
-  if (wasActive !== state.process.active) renderPane('Mods')
+  if (wasActive !== state.process.active) renderPane('Mods', 'Multiplayer')
+  if (payload.native) {
+    if (payload.active) void refreshNativeMenuKey()
+    // The separate game keeps its own saves, telemetry and logs.
+    if (wasActive !== payload.active) {
+      renderPane('Benchmark')
+      if (state.firstRunPending) renderPane('Play')
+    }
+    if (!payload.active) {
+      state.stopping = false
+      state.runtimeAuto?.settled()
+      if (payload.failed) showNativeFailure(payload.message)
+    }
+    updateChrome()
+    return
+  }
   if (state.process.active && !wasActive) {
     resetLiveMetrics(state.process.kind)
     if (state.process.kind === 'shaders') beginPreparation()
@@ -635,12 +693,26 @@ function handleProcessStatus(payload: DiagnosticStatus): void {
   if (state.process.active && wasPreparing !== !!state.process.preparing) {
     resetLiveMetrics(state.process.kind)
     state.shaderStats = new ShaderStats()
+  } else if (state.process.active && wasWaiting && !state.process.waitingForGame) {
+    resetLiveMetrics(state.process.kind)
+  }
+  if (state.process.waitingForGame && !state.process.preparing) {
+    state.telemetry.startedAt = null
   }
   const autoPlay = wasActive && !state.process.active && state.process.kind === 'shaders' && finishPreparation()
   // After finishPreparation, so the page sees whether shaders are now ready.
   if (wasActive !== state.process.active) renderPane('Benchmark')
   if (!state.process.active) {
     state.stopping = false
+    // Hosted repair can finish even when the subsequent preparation or launch fails.
+    if (state.boot?.nativePlay === false && (payload.kind === 'shaders' || payload.kind === 'play')) {
+      void invoke<boolean>('native_play_available').catch(() => false).then(available => {
+        if (available && state.boot) {
+          state.boot.nativePlay = true
+          updateChrome()
+        }
+      })
+    }
     // Run an automatic runtime install that waited for the game to exit.
     if (wasActive) state.runtimeAuto?.settled()
     if (state.process.kind === 'shaders') {
@@ -749,6 +821,7 @@ async function detectHardware(): Promise<void> {
     updateQuickGraphics()
     renderPane('System')
   }
+  await applyNativeDefault()
 }
 
 state.runtimeAuto = createRuntimeAuto()

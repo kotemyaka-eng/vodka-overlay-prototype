@@ -10,22 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings::{self, DEFAULT, SETTINGS};
 
 pub const GAME_EXE: &str = "game_scarlett_master.exe";
-pub const THEME_TOKENS: &[&str] = &[
-    "bg",
-    "bg-elevated",
-    "surface",
-    "surface-hover",
-    "border",
-    "border-strong",
-    "fg",
-    "fg-muted",
-    "fg-subtle",
-    "accent",
-    "accent-fg",
-    "ok",
-    "warn",
-    "danger",
-];
+use game_options::{theme_preset_supported, valid_theme_color};
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -83,6 +68,8 @@ pub struct LaunchOptions {
     pub renderer: String,
     /// Of this computer: off where it causes trouble. What the firmware has off stays off.
     pub resizable_bar: bool,
+    /// noasden's VIPT (`VODKA_PT_FULL=1`), an experiment: NVIDIA RTX on Windows, the normal renderer.
+    pub path_tracing: bool,
     pub resolution: String,
     pub skip_intro: bool,
     pub stream_budget: Option<u64>,
@@ -197,6 +184,7 @@ impl LaunchOptions {
             custom_env: defaults.custom_env,
             renderer: defaults.renderer,
             resizable_bar: defaults.resizable_bar,
+            path_tracing: defaults.path_tracing,
             ..self.clone()
         }
     }
@@ -221,6 +209,7 @@ impl LaunchOptions {
             custom_env: local.custom_env.clone(),
             renderer: local.renderer.clone(),
             resizable_bar: local.resizable_bar,
+            path_tracing: local.path_tracing,
             ..self.clone()
         }
     }
@@ -229,9 +218,10 @@ impl LaunchOptions {
 impl Default for LaunchOptions {
     fn default() -> Self {
         Self {
-            console: "series-s".into(),
+            console: "series-x".into(),
             renderer: RENDERERS[0].into(),
             resizable_bar: true,
+            path_tracing: false,
             resolution: DEFAULT.into(),
             skip_intro: true,
             stream_budget: None,
@@ -278,22 +268,6 @@ impl Default for LaunchOptions {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-#[serde(default)]
-pub struct Theme {
-    pub preset: String,
-    pub colors: settings::Values,
-}
-
-impl Default for Theme {
-    fn default() -> Self {
-        Self {
-            preset: "ember".into(),
-            colors: Default::default(),
-        }
-    }
-}
-
 pub(crate) use crate::platform::system_language;
 fn default_language() -> String {
     "auto".into()
@@ -317,10 +291,9 @@ pub const SUPPORTED_LANGUAGES: &[&str] = &[
     "auto", "ar", "en", "zh-CN", "zh-TW", "es", "pt-BR", "fr", "de", "ru", "it", "pl", "tr", "ja", "ko", "vi",
 ];
 
-pub const SUPPORTED_GAME_LANGUAGES: &[&str] = &[
-    "auto", "en-US", "fr-FR", "de-DE", "it-IT", "es-ES", "es-MX", "pt-BR", "pt-PT", "ru-RU",
-    "pl-PL", "ko-KR", "zh-CN", "zh-TW",
-];
+#[path = "../../../native/game_options.rs"]
+pub(crate) mod game_options;
+pub use game_options::{SUPPORTED_GAME_LANGUAGES, Theme};
 
 pub(crate) const TRIGGER_STRENGTHS: &[&str] = &["strong", "medium", "weak", "off"];
 pub(crate) const LIGHTBAR_MODES: &[&str] = &["dynamic", "off", "blue", "red", "amber", "magenta", "white"];
@@ -383,6 +356,9 @@ pub struct Config {
     pub language: String,
     #[serde(rename = "rememberWindowState")]
     pub remember_window_state: bool,
+    /// Only for the start that Play online makes now. Never read or saved.
+    #[serde(skip)]
+    pub online: bool,
 }
 
 impl Default for Config {
@@ -398,6 +374,7 @@ impl Default for Config {
             theme: Theme::default(),
             language: default_language(),
             remember_window_state: true,
+            online: false,
         }
     }
 }
@@ -640,6 +617,15 @@ impl Config {
             launch.kept_mips_mb = None;
             dirty = true;
         }
+        // Older profiles could list this fallback next to unrelated overrides.
+        let retained = launch.custom_env.split(';').filter(|entry| {
+            !entry.split_once('=').is_some_and(|(name, _)|
+                name.trim().eq_ignore_ascii_case("LARP_XSTORE_LOCAL_DURABLE_IDS"))
+        }).collect::<Vec<_>>().join(";");
+        if retained != launch.custom_env {
+            launch.custom_env = retained;
+            dirty = true;
+        }
         if let Err(why) = custom_env(&launch.custom_env) {
             eprintln!("Repaired invalid launcher config ({scope}): custom_env cleared ({why})");
             launch.custom_env.clear();
@@ -788,6 +774,10 @@ impl Config {
             );
         }
         ensure!(
+            options.kept_mips_mb.is_none_or(|mb| (1..=MAX_BUDGET_MB).contains(&mb)),
+            "Texture cache must be between 1 and {MAX_BUDGET_MB} MB"
+        );
+        ensure!(
             dstorage_supported(options.dstorage_cache_gb),
             "DirectStorage cache cap is too large"
         );
@@ -805,20 +795,6 @@ fn resolution_supported(value: &str) -> bool {
         || SETTINGS.iter().any(|def| {
             def.key == "resolution" && def.choices.iter().any(|choice| choice.text == value)
         })
-}
-
-fn theme_preset_supported(value: &str) -> bool {
-    matches!(
-        value,
-        "ember" | "obsidian" | "paper" | "vice" | "ocean" | "leonida" | "zinc" | "chalk"
-    )
-}
-
-fn valid_theme_color(key: &str, value: &str) -> bool {
-    let digits = value.strip_prefix('#').unwrap_or("");
-    THEME_TOKENS.contains(&key)
-        && digits.len() == 6
-        && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
 }
 
 fn budget_mb_supported(amount: Option<u64>) -> bool {
@@ -1174,11 +1150,17 @@ mod tests {
         config.launch.custom_env = "LARP_X".into();
         assert!(config.validate().is_err());
         let dir = tempfile::tempdir().unwrap();
-        for (saved, kept) in [("LARP_X", ""), ("LARP_X=1", "LARP_X=1")] {
+        for (saved, kept) in [
+            ("LARP_X", ""),
+            ("LARP_X=1", "LARP_X=1"),
+            ("LARP_XSTORE_LOCAL_DURABLE_IDS=9PLVSSH8849X;LARP_ALLOW_TAA_OFF=1", "LARP_ALLOW_TAA_OFF=1"),
+            ("LARP_X=1; larp_xstore_local_durable_ids =old;LARP_Y=a=b", "LARP_X=1;LARP_Y=a=b"),
+        ] {
             let text = serde_json::json!({"launch": {"vsync": true, "customEnv": saved}}).to_string();
             fs::write(dir.path().join("launcher-config.json"), text).unwrap();
             let config = Config::load(dir.path()).unwrap();
             assert_eq!((config.launch.custom_env.as_str(), config.launch.vsync), (kept, true));
+            assert_eq!(Config::load(dir.path()).unwrap().launch.custom_env, kept);
         }
     }
 
@@ -1367,6 +1349,16 @@ mod tests {
     }
 
     #[test]
+    fn series_x_is_the_default_for_new_players_only() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap().launch.console, "series-x");
+        // Up to 1.1.3 the default was Series S, saved without being asked for.
+        let saved = r#"{"activeProfile": "Default", "launch": {"console": "series-s"}}"#;
+        fs::write(dir.path().join("launcher-config.json"), saved).unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap().launch.console, "series-s");
+    }
+
+    #[test]
     fn migrates_legacy_rt_off_to_hardware() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
@@ -1409,7 +1401,7 @@ mod tests {
         let loaded = Config::load(dir.path()).unwrap();
         loaded.validate().unwrap();
         assert_eq!(loaded.language, "auto");
-        assert_eq!(loaded.launch.console, "series-s");
+        assert_eq!(loaded.launch.console, "series-x");
         assert_eq!(loaded.launch.resolution, DEFAULT);
         assert_eq!(loaded.launch.prepare_mode, "full");
         assert_eq!(loaded.launch.dlss_preset, DEFAULT);
@@ -1647,8 +1639,15 @@ mod tests {
         config.launch.stream_budget = Some(511);
         assert!(config.validate().is_err());
         config.launch.stream_budget = Some(512);
-        config.launch.kept_mips_mb = Some(1);
-        assert!(config.validate().is_ok());
+        for mb in [0, MAX_BUDGET_MB + 1] {
+            config.launch.kept_mips_mb = Some(mb);
+            assert!(config.save(dir.path()).is_err());
+        }
+        for mb in [1, MAX_BUDGET_MB] {
+            config.launch.kept_mips_mb = Some(mb);
+            config.save(dir.path()).unwrap();
+            assert_eq!(Config::load(dir.path()).unwrap().launch.kept_mips_mb, Some(mb));
+        }
 
         // Existing launcher-config.json with a saved small value (e.g. `8`)
         // resets to None (Default) on load so the user auto-recovers.

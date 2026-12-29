@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  internal const string LmbVersion="0.9.1";
- internal const string FullName="Vodka Patch 1.1.3 + LMB 0.9.1";
+ internal const string FullName="Vodka Patch 1.1.4 + LMB 0.9.1";
  static readonly string[] lmbNames={"larp-launcher.exe","tools/larp_runtime.dll","tools/larp_runtime_znver5.dll"};
  static readonly string[] originals={
  "22DA406D3A7934779545CA958ECBD1629ED62E6A6FE1B2EC9BC4BD47D9199B88",
@@ -30,6 +30,10 @@ internal sealed partial class Patch {
    return list.FirstOrDefault(FitsLmb)??"";
  }
  internal static bool FoundLmb(string root){return !String.IsNullOrWhiteSpace(root)&&lmbNames.All(k=>File.Exists(From(root,k)));}
+ internal static bool CurrentLmb(string root){
+   try{return FoundLmb(root)&&lmbNames.Select((n,j)=>Hash(From(root,n))==expected[j]).All(s=>s);}
+   catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+ }
  internal static bool FitsLmb(string root){
    try{
     if(!FoundLmb(root)||Hash(From(root,"release-manifest.json"))!=ReleaseHash||
