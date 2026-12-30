@@ -114,6 +114,7 @@ internal sealed partial class Patch{
      foreach(var f in cn.Concat(nativeFiles))if(File.Exists(From(args[4],f)))Copy(From(args[4],f),From(fresh,f));
      var duo=From(test,"pair-lmb");
      foreach(var f in lmbNames.Concat(new[]{"release-manifest.json","tools/larp_hal.dll","lmb.toml","vp-import-v1.done"}))Copy(From(origin,f),From(duo,f));
+     var previousNative=Hash(From(fresh,cn[3]));
      var keep=Hash(From(fresh,cn[0]));
      var lmbKeep=Hash(From(duo,lmbNames[0]));
      var current=From(test,"isolated/launcher-config.json");
@@ -126,7 +127,7 @@ internal sealed partial class Patch{
        try{pair.Commit();}catch(IOException){failed=true;}catch(UnauthorizedAccessException){failed=true;}
      }
      Test(failed&&Hash(From(fresh,cn[0]))==keep&&Hash(From(duo,lmbNames[0]))==lmbKeep,"dual rollback on LMB lock");
-     Test(Hash(From(fresh,cn[3]))==origC[3]&&Read(heldNotice)=="prior licences","native DLL rolled back across both installations");
+     Test(Hash(From(fresh,cn[3]))==previousNative&&Read(heldNotice)=="prior licences","native DLL rolled back across both installations");
      Test(pair.Commit()&&FitsLmb(duo)&&FitsC(fresh),"both targets in one transaction");
      Test(Hash(From(duo,"lmb.toml"))==originalHash,"dual install does not rewrite user settings");
      Test(File.Exists(From(fresh,"vp-continued-licenses.txt")),"Continued notices installed");

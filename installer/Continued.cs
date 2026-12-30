@@ -7,18 +7,19 @@ using System.Reflection;
 using System.Collections.Generic;
 
 internal sealed partial class Patch {
- internal const string CVersion="1.1.4";
+ internal const string CVersion="1.1.5";
  static string CData {get{return Path.Combine(Local,"VodkaPC-Continued");}}
  static readonly string CConfig=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"app.skuza.vodka.continued","launcher-config.json");
  static readonly string[] cn={"vodka-continued-launcher.exe","vodka-continued.exe","VodkaMenu.exe","native/hustler_game.dll"};
- static readonly string[] origC={"CF2BE710F0BD36C6B4C6B97C86D521901F72528F05A5136A32F3CB90543B7C1A","59FA0BFB3F60358A9092093CFF8F998DE7A8219FA8295036833A3883DD54CBBD","-","A10E36F01B9F8D08CC9FB18993264F961D0D6E384878B48398758A2678D1C408"};
+ static readonly string[] origC={"4CAAFDE61C97FAADF60116E9C95028FBBB733EF6E8C43BB59ED3F383DC3495BD","70414A14A0CA3FE88D0A6420F4A66ACBEF43332F0F5714FA4583EB1FF790C9ED","-","A5C9A5D6DA0EADD4B92D70322BEE0D1A4B3FCC80017F3ABB8E4D6309771FEBD2"};
  static readonly string[] nativeFiles={"native/vodka-native.exe","native/hustler.exe","native/shadermaker.exe","native/packtool.exe"};
- static readonly string[] nativeHashes={"1EE8A6D973E85E7824FD0F7C061A4F3F074D5F36252818617B12D376B820EDC4","E4C437B206F440BC3A16E929A1DC554DDB4A892CAB4026D0F08FBB414CB3E93D","4E4B7A5BADFBCB9F778AEB62D6596D0E4DBC11AF945EFFC81C087C221BF55E51","4DE1B75010ED0EDAA5D1029A9ADD9EFFE11B9D875357F59D010069CAEAF92599"};
+ static readonly string[] nativeHashes={"1EE8A6D973E85E7824FD0F7C061A4F3F074D5F36252818617B12D376B820EDC4","F3FAB31CF0616E7CF84A2ED1869D359B892C0B4D33CC43182C1E7F8352961836","033E4E343A533362EDAC6E974B395B52C6BEF08E846247C4C8D6135B4CBAB724","4DE1B75010ED0EDAA5D1029A9ADD9EFFE11B9D875357F59D010069CAEAF92599"};
  const string Menu113="5538A9CF92DA46FB22A73180B10B9CCFB4D34894678068F37A3FF50753D6593C";
  const string Menu112="BEE421640FB107E246A238E5F4DE7CC0921F621DFE116C6D474DA322B89CDB5D";
  const string PreviousMenu="08433AF1EC734334F650CF0A0465691AF627455219D4A10EB2A709DF87397EC0";
+ const string Menu114="1D8698508EF3602C0E0938A5979DC2B2EE27AFD2BF85BE724CC28725B1ADE205";
  static bool KnownC(int n,string digest){
-   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&(digest==PreviousMenu||digest==Menu112||digest==Menu113));
+   return digest==origC[n] || digest==CHashes.Files[n] || (n==2&&(digest==PreviousMenu||digest==Menu112||digest==Menu113||digest==Menu114));
  }
  static string ConfigRoot(string cfg){
     try{

@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  internal const string LmbVersion="0.9.1";
- internal const string FullName="Vodka Patch 1.1.4 + LMB 0.9.1";
+ internal const string FullName="Vodka Patch 1.1.5 + LMB 0.9.1";
  static readonly string[] lmbNames={"larp-launcher.exe","tools/larp_runtime.dll","tools/larp_runtime_znver5.dll"};
  static readonly string[] originals={
  "22DA406D3A7934779545CA958ECBD1629ED62E6A6FE1B2EC9BC4BD47D9199B88",

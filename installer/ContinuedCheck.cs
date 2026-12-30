@@ -4,7 +4,9 @@ using System.Linq;
 using System.Collections.Generic;
 internal sealed partial class Patch {
  static void CheckContinued(string test,string install,string original,string shared){
-    Test(FitsC(install),"Continued 1.1.4 supported hashes");
+    Test(!KnownC(3,"8DBC2AC91141BEB33E0F8234ED8D6C624A7A3B359BCDA7DA836B15F9DD74567C"),"old Native DLL rejected");
+    Test(KnownC(2,Menu114),"previous F10 accepted");
+    Test(FitsC(install),"Continued 1.1.5 supported hashes");
     var retired=From(test,"retired");
     Write(From(retired,"vodka.exe"),"ignored");
     Write(From(retired,"vodka-launcher.exe"),"ignored");
@@ -58,7 +60,7 @@ internal sealed partial class Patch {
     var tx=new Transaction();
     StageC(mock,tx,From(test,"c-job2"),src,cfg,dst,target);
     Test(tx.Commit()&&FitsC(mock)&&cn.Select((n,j)=>Hash(From(mock,n))==CHashes.Files[j]).All(f=>f),"Continued install and hashes");
-    Test(previous[0]!=CHashes.Files[0]&&previous[1]!=CHashes.Files[1],"Continued 1.1.4 launcher and runtime upgraded");
+    Test(previous[0]==origC[0]&&previous[1]==origC[1]&&previous[0]!=CHashes.Files[0]&&previous[1]!=CHashes.Files[1],"1.1.5 launcher and Legacy runtime upgraded");
     Test(previous[3]==origC[3]&&previous[3]!=CHashes.Files[3]&&Hash(From(mock,cn[3]))==CHashes.Files[3],"Native DLL updated");
     Test(nativeFiles.Select((n,j)=>Hash(From(mock,n))==nativeHashes[j]).All(ok=>ok),"official Native helpers preserved");
     var doc=json.Deserialize<Dictionary<string,object>>(Read(target));

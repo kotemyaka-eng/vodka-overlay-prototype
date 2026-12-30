@@ -1,6 +1,17 @@
 [
   {
     "app": "vc",
+    "version": "1.1.5",
+    "date": "2026-12-30",
+    "url": "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/tag/vodka-continued-1.1.5",
+    "titleRu": "Стабильность Native и расход видеопамяти",
+    "titleEn": "Native stability and video memory use",
+    "brief": false,
+    "ru": "Исправления для 1.1.4 от Sinkleberg. Сохранения и настройки остаются на месте.\n\n! При первом запуске Native заново подготовит шейдеры. Загрузка займёт больше времени.\n\n## Что исправили\nВ Native устранили один из вылетов после подготовки шейдеров. Для запуска могло не хватить свободных адресов в нижней части памяти.\n\nИсправили рост расхода видеопамяти при использовании отражений без фильтра, реконструкции лучей и Frame Warp. Исправили редкую ошибку повторного использования памяти, с которой ещё работала видеокарта.\n\nВ Legacy фоновая подготовка шейдеров приостанавливается раньше, чтобы Windows хватало памяти.\n\n## Производительность\nЗа шесть часов проверок у автора исправлений не было вылетов. По сравнению с 1.1.4 пиковое потребление видеопамяти в Native снизилось на 334 МиБ.\n\nВ отдельном минутном заезде по городу на RTX 4070 SUPER с драйвером 621.47 в 4K с DLSS «Качество» получили 38,7 FPS и 31 FPS по 1% low. Скорость на уровне 1.1.4. Пик составил 8,9 ГБ, в этом заезде экономии не заметили. При повторном заезде с реконструкцией лучей ошибок не было. Отражения без фильтра отключились через две секунды, и проверить это исправление не удалось. Использовали тестовую сборку с тем же игровым кодом.\n\n## Известные проблемы\nНа некоторых NVIDIA в Native по-прежнему возможен сбой видеодрайвера через 20–50 минут. Если это случится, попробуй «Графика → Рендерер → Legacy» и отправь отчёт разработчикам. Native теперь записывает причину сбоя и объём свободной памяти. Для генерации DLSS команда рекомендует драйвер 617.42.\n\nВода, стекло и тени под машинами могут выглядеть неправильно. Отражения без фильтра могут отключаться. AMD, Intel, карты с 8 ГБ, Windows 10 и Linux разработчики не проверяли.",
+    "en": "Sinkleberg’s fixes for 1.1.4 preserve saves and settings.\n\n! Native prepares shaders again on first launch.\n\n## Fixes\nNative now reserves low addresses more reliably after shader preparation, reuses raw reflection buffers and releases unused Ray Reconstruction and Frame Warp resources. A rare GPU memory reuse error was fixed. Legacy pauses background shader work sooner when system memory runs low.\n\n## Performance\nSix hours of developer testing showed no crash and a 334 MiB reduction in peak Native VRAM use. A separate one-minute city run on an RTX 4070 SUPER, driver 621.47, 4K DLSS Quality reached 38.7 FPS with a 31 FPS 1% low, similar to 1.1.4. Peak VRAM was 8.9 GB with no measurable saving in this short run. Ray Reconstruction ran without errors. Raw reflections turned off after two seconds, preventing verification. The tests used a build with identical game code.\n\n## Known issues\nSome NVIDIA systems may still experience a device loss after 20–50 minutes in Native. Try Graphics → Renderer → Legacy and send a report. Native now records the reason and available memory. The team recommends driver 617.42 for DLSS frame generation.\n\nWater, glass and car shadows may look wrong. Raw reflections may turn off. AMD, Intel, 8 GB cards, Windows 10 and Linux were not tested."
+  },
+  {
+    "app": "vc",
     "version": "1.1.4",
     "date": "2026-12-29",
     "url": "https://git.gtahub.st/ClemEsBot1/vodka-continued/releases/tag/vodka-continued-1.1.4",

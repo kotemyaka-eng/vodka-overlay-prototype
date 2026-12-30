@@ -20,11 +20,11 @@ schemas = {
 'native/hustler_game.dll':Path(os.environ.get('VP_NATIVE_GAME',c/'native/target/x86_64-pc-windows-msvc/release/hustler_game.dll')),
 'profile.ini':c/'profile.ini'
 }}
-notices="""Vodka Patch 1.1.4 · unofficial community build, modified launcher and overlay
-https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases/tag/v1.1.4
-Continued integrates shared settings for its hosted Native mode. Native has its own F9/F10 panels. See native/NOTICE.md and native/THIRD-PARTY-LICENSES.txt. LMB remains at 0.9.1.
+notices="""Vodka Patch 1.1.5 · unofficial community build, modified launcher and overlay
+https://github.com/kotemyaka-eng/vodka-overlay-prototype/releases
+Continued integrates shared settings for its hosted Native mode. Native and Legacy use VodkaMenu for F9/F10. Native falls back to its built-in panels if the helper is unavailable. See native/NOTICE.md and native/THIRD-PARTY-LICENSES.txt. LMB remains at 0.9.1.
 GPL-3.0 source and build instructions in the source archive on the release page.
-Vodka Continued 1.1.4 · https://git.gtahub.st/ClemEsBot1/vodka-continued
+Vodka Continued 1.1.5 · https://git.gtahub.st/ClemEsBot1/vodka-continued
 Larp More Better 0.9.1 · https://github.com/larp-more-better/larp-more-better
 Localization adapted from suckbus/LarpMoreBetter-zh-CN v0.8.1-zh.2 (GPL v3)
 https://github.com/suckbus/LarpMoreBetter-zh-CN
@@ -41,7 +41,7 @@ def validate(n,buf):
     if n.endswith(('.dll','.exe')):
         assert buf[:2]==b'MZ' and len(buf)>350_000,n
         if n.startswith('vodka-continued-') or n=='vodka-continued.exe':
-            assert os.environ.get('VODKA_BUILD_ID','0209b943fd2b-20261229221400').encode() in buf,n
+            assert os.environ.get('VODKA_BUILD_ID','c978c8851fe6-20261230161736').encode() in buf,n
 for key,files in schemas.items():
     is_lmb=key=='lmb'
     if is_lmb and os.environ.get('VP_REUSE_LMB')=='1':
